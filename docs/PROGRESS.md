@@ -17,3 +17,11 @@
 - Implemented (builds as candidate `alpha2-k`, NOT yet verified in game): click pulse, carried-item scale, drag sway/spring, output-slot bounce (slot 200 only), new settings.
 - Next: in-game check of carried item/click/drag/crafting result via scripts/start-test-client.ps1 + run-ctl.ps1; find station output slot ids; Java reference profile (needs download permission); benchmarks; version bump to alpha.2.
 - Tips: never grep target/launcher-home (huge); kill stale horizon-client before builds.
+
+## 2026-12-05 Java reference profile (download approved by the user)
+- Prism instance `GUI-Tween-Reference` (Minecraft 26.3 + NeoForge 26.3.0.119), files in `%APPDATA%\PrismLauncher\instances\GUI-Tween-Reference`.
+- Mods (from Modrinth, SHA1 checked against the API), copies in `target/java-ref/mods`:
+  - `guitween-3.4.2-26.3+neoforge.jar` 168678 B, sha1 a5b7525c5f19eab7e0ddee04dc3a051435804b0f
+  - `smoothswapping-0.9.11-26.3-neoforge.jar` 67647 B, sha1 b697fb7d56ef712bfaac01ac5cfbf8cd4aa2fba8
+- Smooth Swapping exists only for Java; there is no Horizon build, so Horizon-side compatibility cannot be tested. It is used as a Java reference only.
+- Station output slot ids in Horizon (measured with GUI_TWEEN_LOG_SLOTS): 200 crafting result, 300-302 furnace family (302 output), 600+ station inputs, 650 station result.
