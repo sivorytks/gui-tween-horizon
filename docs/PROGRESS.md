@@ -12,3 +12,8 @@
 
 ## Log
 - 2026-12-04: core + SDK survey; native scaffold; open/close; tooltip/hover; compat build; parity; bench.
+
+## 2026-12-05 alpha.2 in progress
+- Implemented (builds as candidate `alpha2-k`, NOT yet verified in game): click pulse, carried-item scale, drag sway/spring, output-slot bounce (slot 200 only), new settings.
+- Next: in-game check of carried item/click/drag/crafting result via scripts/start-test-client.ps1 + run-ctl.ps1; find station output slot ids; Java reference profile (needs download permission); benchmarks; version bump to alpha.2.
+- Tips: never grep target/launcher-home (huge); kill stale horizon-client before builds.
