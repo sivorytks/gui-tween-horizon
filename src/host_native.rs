@@ -36,8 +36,16 @@ fn is_animated(name: &str) -> bool {
 fn load(game: &Game<'_>) {
     let mut s = Settings::default();
     let read = |key: &str| game.stored_setting(MOD_ID, key);
-    let flag = |key: &str, slot: &mut bool| if let Some(v) = read(key) { *slot = v == "true" };
-    let num = |key: &str, slot: &mut f32| if let Some(v) = read(key).and_then(|v| v.parse::<f32>().ok()) { *slot = v };
+    let flag = |key: &str, slot: &mut bool| {
+        if let Some(v) = read(key) {
+            *slot = v == "true"
+        }
+    };
+    let num = |key: &str, slot: &mut f32| {
+        if let Some(v) = read(key).and_then(|v| v.parse::<f32>().ok()) {
+            *slot = v
+        }
+    };
     flag("enable", &mut s.enable);
     flag("window_open", &mut s.window_open);
     flag("window_close", &mut s.window_close);
@@ -56,8 +64,19 @@ fn load(game: &Game<'_>) {
     num("click_duration", &mut s.click_duration);
     num("output_duration", &mut s.output_duration);
     // Development knob: slow every animation down (used for frame-by-frame inspection).
-    if let Some(k) = std::env::var("GUI_TWEEN_TIME_SCALE").ok().and_then(|v| v.parse::<f32>().ok()).filter(|k| *k > 0.0) {
-        for d in [&mut s.window_move_duration, &mut s.window_gradient_duration, &mut s.close_move_duration, &mut s.close_gradient_duration, &mut s.tooltip_duration, &mut s.hover_duration] {
+    if let Some(k) = std::env::var("GUI_TWEEN_TIME_SCALE")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|k| *k > 0.0)
+    {
+        for d in [
+            &mut s.window_move_duration,
+            &mut s.window_gradient_duration,
+            &mut s.close_move_duration,
+            &mut s.close_gradient_duration,
+            &mut s.tooltip_duration,
+            &mut s.hover_duration,
+        ] {
             *d *= k;
         }
     }
@@ -65,11 +84,16 @@ fn load(game: &Game<'_>) {
 }
 
 pub fn settings_changed(game: &Game<'_>, owner: &str, _key: &str) {
-    if owner == MOD_ID { load(game); }
+    if owner == MOD_ID {
+        load(game);
+    }
 }
 
 fn now(h: &mut Host) -> f64 {
-    h.epoch.get_or_insert_with(Instant::now).elapsed().as_secs_f64()
+    h.epoch
+        .get_or_insert_with(Instant::now)
+        .elapsed()
+        .as_secs_f64()
 }
 
 fn animate_key(h: &mut Host, game: &Game<'_>) -> Option<u8> {
@@ -83,7 +107,10 @@ fn animate_key(h: &mut Host, game: &Game<'_>) -> Option<u8> {
 
 pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
     HOST.with_borrow_mut(|h| {
-        if !h.loaded { h.loaded = true; load(game); }
+        if !h.loaded {
+            h.loaded = true;
+            load(game);
+        }
         let _ = animate_key(h, game);
         h.frame = h.cache.map(|f| (f, batch.vertices.len()));
     });
@@ -92,18 +119,28 @@ pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
 pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
     flush_pending(batch);
     tooltip_end(batch);
-    let Some((frame, start)) = HOST.with_borrow_mut(|h| h.frame.take()) else { return };
+    let Some((frame, start)) = HOST.with_borrow_mut(|h| h.frame.take()) else {
+        return;
+    };
     let (w, hgt) = (batch.width, batch.height);
-    let Some(vertices) = batch.vertices.get_mut(start..) else { return };
+    let Some(vertices) = batch.vertices.get_mut(start..) else {
+        return;
+    };
     for quad in vertices.chunks_mut(6) {
         let (mut min_x, mut min_y, mut max_x, mut max_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for v in quad.iter() {
-            min_x = min_x.min(v.pos[0]); max_x = max_x.max(v.pos[0]);
-            min_y = min_y.min(v.pos[1]); max_y = max_y.max(v.pos[1]);
+            min_x = min_x.min(v.pos[0]);
+            max_x = max_x.max(v.pos[0]);
+            min_y = min_y.min(v.pos[1]);
+            max_y = max_y.max(v.pos[1]);
         }
         // The dimmed backdrop covers the whole screen: it fades but does not slide.
         let backdrop = min_x <= 0.0 && min_y <= 0.0 && max_x >= w && max_y >= hgt;
-        let (dx, dy, k) = if backdrop { (0.0, 0.0, frame.dim) } else { (frame.dx, frame.dy, frame.alpha) };
+        let (dx, dy, k) = if backdrop {
+            (0.0, 0.0, frame.dim)
+        } else {
+            (frame.dx, frame.dy, frame.alpha)
+        };
         for v in quad.iter_mut() {
             v.pos[0] += dx;
             v.pos[1] += dy;
@@ -117,16 +154,26 @@ pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
 pub fn close_key(game: &Game<'_>, key: KeyCode) -> bool {
     let closes = match key {
         KeyCode::Escape => true,
-        KeyCode::KeyE => !(format!("{:?}", game.screen) == "Creative" && game.creative_screen.tab().search),
+        KeyCode::KeyE => {
+            !(format!("{:?}", game.screen) == "Creative" && game.creative_screen.tab().search)
+        }
         _ => false,
     };
-    if !closes { return false; }
+    if !closes {
+        return false;
+    }
     HOST.with_borrow_mut(|h| {
-        if h.bypass { return false; }
-        let Some(k) = animate_key(h, game) else { return false };
+        if h.bypass {
+            return false;
+        }
+        let Some(k) = animate_key(h, game) else {
+            return false;
+        };
         let t = now(h);
         let s = settings::current();
-        if h.window.is_closing() { return true; }
+        if h.window.is_closing() {
+            return true;
+        }
         h.window.begin_close(Some(k), t, &s)
     })
 }
@@ -136,13 +183,20 @@ pub fn close_tick(game: &mut Game<'_>) {
     items_frame();
     frame_prepare(game);
     let due = HOST.with_borrow_mut(|h| {
-        if !h.window.is_closing() { return false; }
+        if !h.window.is_closing() {
+            return false;
+        }
         let t = now(h);
         let s = settings::current();
         h.window.close_finished(t, &s)
     });
-    if !due { return; }
-    HOST.with_borrow_mut(|h| { h.window.clear_close(); h.bypass = true; });
+    if !due {
+        return;
+    }
+    HOST.with_borrow_mut(|h| {
+        h.window.clear_close();
+        h.bypass = true;
+    });
     let _ = game.key_pressed(KeyCode::Escape, KeyCode::Escape);
     HOST.with_borrow_mut(|h| h.bypass = false);
 }
@@ -202,13 +256,16 @@ fn items_frame() {
             i.drag.stop();
         }
         i.carried_seen = false;
-        i.dt = i.last_t.replace(t).map_or(0.0, |p| ((t - p) as f32 * TICKS_PER_SECOND).clamp(0.0, 10.0));
+        i.dt = i.last_t.replace(t).map_or(0.0, |p| {
+            ((t - p) as f32 * TICKS_PER_SECOND).clamp(0.0, 10.0)
+        });
         let dt = i.dt;
         for tw in i.hover.values_mut() {
             tw.advance(dt);
         }
         i.hover.retain(|_, tw| !(tw.finished() && tw.to == 1.0));
-        i.outputs.retain(|_, (_, _, seen)| std::mem::replace(seen, false));
+        i.outputs
+            .retain(|_, (_, _, seen)| std::mem::replace(seen, false));
         for (_, tw, _) in i.outputs.values_mut() {
             tw.advance(dt);
         }
@@ -234,16 +291,24 @@ pub fn tooltip_begin(game: &Game<'_>, batch: &HudBatch, stack: &ItemStack) {
 fn tooltip_end(batch: &mut HudBatch) {
     let t = HOST.with_borrow_mut(now);
     let s = settings::current();
-    let Some((start, began)) = ITEMS.with_borrow_mut(|i| Some((i.tip_start.take()?, i.tip.as_ref()?.1))) else {
+    let Some((start, began)) =
+        ITEMS.with_borrow_mut(|i| Some((i.tip_start.take()?, i.tip.as_ref()?.1)))
+    else {
         return;
     };
     let tick = ((t - began) as f32 * TICKS_PER_SECOND).max(0.0);
-    let p = if s.tooltip_duration <= 0.0 { 1.0 } else { tick / s.tooltip_duration };
+    let p = if s.tooltip_duration <= 0.0 {
+        1.0
+    } else {
+        tick / s.tooltip_duration
+    };
     if p >= 1.0 {
         return;
     }
     let alpha = lerp(0.0, 1.0, p, s.tooltip_ease).clamp(0.0, 1.0);
-    let Some(vertices) = batch.vertices.get_mut(start..) else { return };
+    let Some(vertices) = batch.vertices.get_mut(start..) else {
+        return;
+    };
     for v in vertices {
         let a = ((v.color >> 24) & 0xff) as f32 * alpha;
         v.color = (v.color & 0x00ff_ffff) | ((a as u32) << 24);
@@ -251,12 +316,24 @@ fn tooltip_end(batch: &mut HudBatch) {
 }
 
 /// Scale and rotate the geometry in `range` about `centre`; the pixel scissor of 3D models follows.
-fn transform_range(batch: &mut HudBatch, start: usize, centre: (f32, f32), scale: f32, angle_deg: f32, text_only: bool) {
+fn transform_range(
+    batch: &mut HudBatch,
+    start: usize,
+    centre: (f32, f32),
+    scale: f32,
+    angle_deg: f32,
+    text_only: bool,
+) {
     let (cx, cy) = centre;
     let (sin, cos) = angle_deg.to_radians().sin_cos();
     let px = batch.scale;
-    let Some(vertices) = batch.vertices.get_mut(start..) else { return };
-    for v in vertices.iter_mut().filter(|v| !text_only || (v.text == 1 && near(v.pos, centre))) {
+    let Some(vertices) = batch.vertices.get_mut(start..) else {
+        return;
+    };
+    for v in vertices
+        .iter_mut()
+        .filter(|v| !text_only || (v.text == 1 && near(v.pos, centre)))
+    {
         let (dx, dy) = ((v.pos[0] - cx) * scale, (v.pos[1] - cy) * scale);
         v.pos[0] = cx + dx * cos - dy * sin;
         v.pos[1] = cy + dx * sin + dy * cos;
@@ -271,7 +348,12 @@ fn transform_range(batch: &mut HudBatch, start: usize, centre: (f32, f32), scale
         let (mx, my) = (cx * px, cy * px);
         let nx = mx + (x - mx) * grow;
         let ny = my + (y - my) * grow;
-        [nx.max(0.0) as u32, ny.max(0.0) as u32, (w * grow).ceil() as u32, (h * grow).ceil() as u32]
+        [
+            nx.max(0.0) as u32,
+            ny.max(0.0) as u32,
+            (w * grow).ceil() as u32,
+            (h * grow).ceil() as u32,
+        ]
     };
     for (range, blend) in batch.blends.iter_mut() {
         if range.start as usize >= start {
@@ -294,7 +376,9 @@ fn flush_pending(batch: &mut HudBatch) {
 
 fn flush_where(batch: &mut HudBatch, armed_only: bool) {
     let list: Vec<Pending> = ITEMS.with_borrow_mut(|i| {
-        let (go, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut i.pending).into_iter().partition(|p| p.armed || !armed_only);
+        let (go, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut i.pending)
+            .into_iter()
+            .partition(|p| p.armed || !armed_only);
         i.pending = keep;
         go
     });
@@ -343,7 +427,14 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
                 }
             }
             if scale != 1.0 || angle != 0.0 {
-                i.cur = Some(Pending { start, centre, scale, angle, text_only: false, armed: true });
+                i.cur = Some(Pending {
+                    start,
+                    centre,
+                    scale,
+                    angle,
+                    text_only: false,
+                    armed: true,
+                });
             }
         });
         return;
@@ -370,8 +461,20 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
             }
             i.hovered = None;
         }
-        if let Some(scale) = i.hover.get(&key).map(Tween::value).filter(|v| (v - 1.0).abs() > 1e-4) {
-            i.cur = Some(Pending { start, centre, scale, angle: 0.0, text_only: false, armed: true });
+        if let Some(scale) = i
+            .hover
+            .get(&key)
+            .map(Tween::value)
+            .filter(|v| (v - 1.0).abs() > 1e-4)
+        {
+            i.cur = Some(Pending {
+                start,
+                centre,
+                scale,
+                angle: 0.0,
+                text_only: false,
+                armed: true,
+            });
         }
     });
 }
@@ -380,12 +483,28 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
 /// is repeated for them when the next draw begins.
 pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
     let end = batch.vertices.len();
-    let Some(p) = ITEMS.with_borrow_mut(|i| i.cur.take()) else { return };
+    let Some(p) = ITEMS.with_borrow_mut(|i| i.cur.take()) else {
+        return;
+    };
     transform_range(batch, p.start, p.centre, p.scale, p.angle, false);
-    ITEMS.with_borrow_mut(|i| i.pending.push(Pending { start: end, text_only: true, ..p }));
+    ITEMS.with_borrow_mut(|i| {
+        i.pending.push(Pending {
+            start: end,
+            text_only: true,
+            ..p
+        })
+    });
 }
 
-pub fn slot_begin(game: &Game<'_>, batch: &HudBatch, slot: usize, stack: &Option<ItemStack>, x: f32, y: f32) {
+pub fn slot_begin(
+    game: &Game<'_>,
+    batch: &HudBatch,
+    slot: usize,
+    stack: &Option<ItemStack>,
+    x: f32,
+    y: f32,
+) {
+    log_slot(slot, x, y);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
     if !animated || !s.enable || !s.output || !is_output_slot(slot) {
@@ -399,23 +518,43 @@ pub fn slot_begin(game: &Game<'_>, batch: &HudBatch, slot: usize, stack: &Option
         let tw = match entry {
             Entry::Occupied(mut e) => {
                 if &e.get().0 != stack {
-                    *e.get_mut() = (stack.clone(), Tween::new(0.0, 1.0, s.output_duration, s.output_ease), true);
+                    *e.get_mut() = (
+                        stack.clone(),
+                        Tween::new(0.0, 1.0, s.output_duration, s.output_ease),
+                        true,
+                    );
                 }
                 e.get_mut().2 = true;
                 e.get().1
             }
-            Entry::Vacant(e) => e.insert((stack.clone(), Tween::new(0.0, 1.0, s.output_duration, s.output_ease), true)).1,
+            Entry::Vacant(e) => {
+                e.insert((
+                    stack.clone(),
+                    Tween::new(0.0, 1.0, s.output_duration, s.output_ease),
+                    true,
+                ))
+                .1
+            }
         };
         let scale = tw.value();
         if (scale - 1.0).abs() > 1e-4 {
-            i.pending.push(Pending { start, centre: (x + 8.0, y + 8.0), scale, angle: 0.0, text_only: false, armed: false });
+            i.pending.push(Pending {
+                start,
+                centre: (x + 8.0, y + 8.0),
+                scale,
+                angle: 0.0,
+                text_only: false,
+                armed: false,
+            });
         }
     });
 }
 
 /// Crafting-grid result in Horizon's slot numbering (`horizon-ctl`: "200 result").
 fn is_output_slot(slot: usize) -> bool {
-    slot == 200
+    // Horizon ids (measured with GUI_TWEEN_LOG_SLOTS): 200 crafting result, 302 furnace-family output,
+    // 650 result of anvil, smithing, loom, stonecutter, grindstone (matches upstream window_slots).
+    matches!(slot, 200 | 302 | 650)
 }
 
 // ---- Cursor alignment ------------------------------------------------------
@@ -450,7 +589,13 @@ pub fn event_begin(game: &mut Game<'_>, event: &WindowEvent) {
         HOST.with_borrow_mut(|h| h.shift = (0.0, 0.0));
         return;
     }
-    if matches!(event, WindowEvent::MouseInput { state: ElementState::Pressed, .. }) {
+    if matches!(
+        event,
+        WindowEvent::MouseInput {
+            state: ElementState::Pressed,
+            ..
+        }
+    ) {
         let t = HOST.with_borrow_mut(now);
         let animated = HOST.with_borrow(|h| h.animated);
         if animated {
@@ -462,4 +607,22 @@ pub fn event_begin(game: &mut Game<'_>, event: &WindowEvent) {
     }
     let cur = HOST.with_borrow(|h| h.desired);
     set_shift(game, cur);
+}
+
+/// Development aid: `GUI_TWEEN_LOG_SLOTS=<file>` records every (slot, x, y) once, to map station output slots.
+fn log_slot(slot: usize, x: f32, y: f32) {
+    thread_local! { static SEEN: RefCell<std::collections::HashSet<(usize, i32, i32)>> = RefCell::new(Default::default()); }
+    let Ok(path) = std::env::var("GUI_TWEEN_LOG_SLOTS") else {
+        return;
+    };
+    if SEEN.with_borrow_mut(|s| s.insert((slot, x as i32, y as i32))) {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = writeln!(f, "{slot} {} {}", x as i32, y as i32);
+        }
+    }
 }

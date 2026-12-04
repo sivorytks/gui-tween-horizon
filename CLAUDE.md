@@ -38,3 +38,13 @@ Keep permission prompts on. No credentials in files. Hooks block writes outside 
 
 ## Licensing
 Upstream is MIT (c) GUITween: keep the copyright notice and licence text in the port (`NOTICE.md`/`LICENSE`).
+## Efficiency rules (mandatory, permanent)
+- Exclude `target/`, `launcher-home`, caches and binary files from recursive search (Grep/Glob/grep/find); never scan them.
+- Reuse build results: do not rebuild Horizon or re-fetch SDKs/toolchains without a reason.
+- Terminate every test process you started (clients, launchers) once the check is done.
+- Bound diagnostic commands with timeouts; run long ones in the background.
+- Do not repeat passing tests unless the related code changed.
+- Use incremental compilation where it is safe (cargo check/test; full native build only at milestones).
+
+## Task list rule (mandatory, permanent)
+- Mark every finished task-list item as completed immediately after finishing it (not in batches), and keep the list matching real progress. Never redo finished work just to update statuses.

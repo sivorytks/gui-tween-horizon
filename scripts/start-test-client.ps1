@@ -10,7 +10,7 @@ $run = Join-Path $base 'standalone'; $visual = Join-Path $base 'visual'
 if (Test-Path $base) { throw "Run already exists: $base" }
 Copy-Item -LiteralPath "$home_\versions\$version" -Destination $run -Recurse
 New-Item -ItemType Directory -Path $visual | Out-Null
-$fixture = 'C:\Users\admin\Desktop\smooth scrolling port\smooth-scrolling-port\target\launcher-test\chat-alpha02\visual'
+$fixture = Join-Path $PSScriptRoot 'fixture'
 Copy-Item -LiteralPath "$fixture\options.txt", "$fixture\horizon-graphics.txt" -Destination $visual
 $resources = Join-Path $home_ 'versions\nightly-2026-11-18-0b14f8a\.local\horizon-client\26.3'
 $arguments = @('--resources', ('"' + $resources + '"'), '--game-dir', ('"' + $visual + '"'),

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.2 (unreleased, not published)
+- Carried item: scale (click_scale, default 1.2) and drag sway with spring return (port of DragTween), click pulse.
+- Output slot bounce for crafting result (200), furnace family (302) and anvil, smithing, loom, stonecutter, grindstone (650); slot ids measured in game.
+- Item scale also moves the 3D-model scissor and count text; cursor aligned to the animated window.
+- New settings: click pulse, carried scale, strength, duration, drag sway, output bounce and duration.
+- Dev aids: `GUI_TWEEN_TIME_SCALE`, `GUI_TWEEN_LOG_SLOTS`.
+
 ## 0.1.0-alpha.1 (unreleased, not published)
 - Easing core: all 31 upstream curves, bit-compatible within 1e-6 with the Java implementation (`scripts/parity/run.ps1`), frame-rate independent tweens.
 - Inventory / creative screens: open (slide + fade + backdrop fade) and close (animated, intercepts Escape / inventory key) animations; quick open/close safe.

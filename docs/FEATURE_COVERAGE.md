@@ -11,7 +11,7 @@ Source: upstream README at the pinned commit. Horizon maps every container (ches
 | Window | JEI/REI/EMI panel animation | out of scope on Horizon |
 | Items | Tooltip fade-in | implemented (hook fires; fade not visually confirmed) |
 | Items | Hover scale | implemented, one static frame observed; item count text is not scaled; 3D-model scissor not adjusted |
-| Items | Click pulse, output-slot appear/bounce, drag rotation + spring, same-item shake, quick-craft, move/pickup | not started |
+| Items | Click pulse, output-slot bounce, drag rotation + spring | implemented; crafting-result bounce and carried scale functionally verified in game (screenshots); furnace-family and station outputs (302, 650) mapped from game slot ids but not exercised with real results; same-item shake, quick-craft not started |
 | Input | Cursor, click targets, drag-and-drop during animation | functionally verified (hit-testing uses untransformed layout; during the first ticks the drawn window is offset by up to 50 px from where clicks land, same as no animation at rest) |
 | Hotbar | All hotbar effects | not started (left to Smooth Scrolling's hotbar; no double animation because this mod does not touch the HUD) |
 | Chat | Open/close, new message slide-in | not started |

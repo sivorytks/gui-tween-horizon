@@ -1,6 +1,6 @@
 id = "gui_tween"
 name = "GUI Tween"
-version = "0.1.0-alpha.1"
+version = "0.1.0-alpha.2"
 api = "0.2"
 side = "client"
 capabilities = ["registries"]
