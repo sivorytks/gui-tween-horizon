@@ -20,6 +20,12 @@ impl mod_api::Hooks for GuiTween {
             mod_api::SettingSpec::toggle("window_open", "Window / Open animation", d.window_open),
             mod_api::SettingSpec::range("window_move_y", "Window / Open offset Y (px)", -300.0, 300.0, 5.0, d.window_move_y as f64),
             mod_api::SettingSpec::range("window_duration", "Window / Open duration (ticks)", 0.0, 40.0, 1.0, d.window_move_duration as f64),
+            mod_api::SettingSpec::toggle("window_close", "Window / Close animation", d.window_close),
+            mod_api::SettingSpec::range("close_move_y", "Window / Close offset Y (px)", -600.0, 600.0, 10.0, d.close_move_y as f64),
+            mod_api::SettingSpec::toggle("tooltip", "Items / Tooltip fade", d.tooltip),
+            mod_api::SettingSpec::range("tooltip_duration", "Items / Tooltip duration (ticks)", 0.0, 40.0, 1.0, d.tooltip_duration as f64),
+            mod_api::SettingSpec::toggle("hover", "Items / Hover scale", d.hover),
+            mod_api::SettingSpec::range("hover_scale", "Items / Hover scale factor", 1.0, 2.0, 0.05, d.hover_scale as f64),
         ];
         for spec in specs {
             registrar.register_setting(spec).expect("invalid GUI Tween setting declaration");

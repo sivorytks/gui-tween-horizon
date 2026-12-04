@@ -48,3 +48,58 @@ bindings = [
     { name = "mod_id", ty = "&str", value = "mod_id" },
     { name = "key", ty = "&str", value = "key" },
 ]
+
+[[native.mixin]]
+id = "close_key"
+target = "horizon_client::game::play_keys::Game<'_>::key_pressed"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/close_key.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "key", ty = "KeyCode", value = "key" },
+]
+
+[[native.mixin]]
+id = "close_tick"
+target = "horizon_client::game::Game<'_>::hud_layers"
+kind = "HEAD"
+helper = "src/mixins/close_tick.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "tooltip_begin"
+target = "horizon_client::game::stations::tooltip::Game<'_>::draw_stack_tooltip_with"
+kind = "HEAD"
+helper = "src/mixins/tooltip_begin.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "batch", ty = "&HudBatch", value = "&*batch" },
+    { name = "stack", ty = "&ItemStack", value = "stack" },
+]
+
+[[native.mixin]]
+id = "item_begin"
+target = "horizon_client::game::item_draw::Game<'_>::draw_item_model"
+kind = "HEAD"
+helper = "src/mixins/item_begin.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "batch", ty = "&HudBatch", value = "&*batch" },
+    { name = "x", ty = "f32", value = "x" },
+    { name = "y", ty = "f32", value = "y" },
+]
+
+[[native.mixin]]
+id = "item_end"
+target = "horizon_client::game::item_draw::Game<'_>::draw_item_model"
+kind = "RETURN"
+helper = "src/mixins/item_end.rs"
+bindings = [
+    { name = "original", ty = "()", value = "$value" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+    { name = "x", ty = "f32", value = "x" },
+    { name = "y", ty = "f32", value = "y" },
+]

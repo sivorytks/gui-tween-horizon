@@ -14,6 +14,20 @@ pub struct Settings {
     pub window_move_ease: Ease,
     pub window_gradient_duration: f32,
     pub window_gradient_ease: Ease,
+    pub window_close: bool,
+    pub close_move_x: f32,
+    pub close_move_y: f32,
+    pub close_move_duration: f32,
+    pub close_move_ease: Ease,
+    pub close_gradient_duration: f32,
+    pub close_gradient_ease: Ease,
+    pub tooltip: bool,
+    pub tooltip_duration: f32,
+    pub tooltip_ease: Ease,
+    pub hover: bool,
+    pub hover_duration: f32,
+    pub hover_ease: Ease,
+    pub hover_scale: f32,
 }
 
 impl Default for Settings {
@@ -27,7 +41,28 @@ impl Default for Settings {
             window_move_ease: Ease::OutBack,
             window_gradient_duration: 8.0,
             window_gradient_ease: Ease::InOutSine,
+            window_close: true,
+            close_move_x: 0.0,
+            close_move_y: 300.0,
+            close_move_duration: 6.0,
+            close_move_ease: Ease::InOutSine,
+            close_gradient_duration: 8.0,
+            close_gradient_ease: Ease::InOutSine,
+            tooltip: true,
+            tooltip_duration: 6.0,
+            tooltip_ease: Ease::OutCirc,
+            hover: true,
+            hover_duration: 4.0,
+            hover_ease: Ease::InOutSine,
+            hover_scale: 1.2,
         }
+    }
+}
+
+impl Settings {
+    /// Total close animation length in ticks (`getCloseWindowTotalDuration`).
+    pub fn close_total(&self) -> f32 {
+        self.close_move_duration.max(self.close_gradient_duration)
     }
 }
 
