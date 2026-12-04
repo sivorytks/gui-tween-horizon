@@ -5,7 +5,7 @@ use gui_tween_core::{
     settings::{self, Settings},
     window::{Frame, WindowState},
 };
-use horizon_client::hud::HudBatch;
+use horizon_client::hud::{Blend, HudBatch};
 use std::{cell::RefCell, time::Instant};
 use winit::keyboard::KeyCode;
 
@@ -83,6 +83,7 @@ pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
 }
 
 pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
+    flush_pending(batch);
     tooltip_end(batch);
     let Some((frame, start)) = HOST.with_borrow_mut(|h| h.frame.take()) else { return };
     let (w, hgt) = (batch.width, batch.height);
@@ -157,6 +158,7 @@ struct Items {
     hover: HashMap<(i32, i32), Tween>,
     hovered: Option<(i32, i32)>,
     item_start: Option<usize>,
+    pending: Option<(usize, f32, f32, f32)>,
 }
 
 thread_local! { static ITEMS: RefCell<Items> = RefCell::new(Items::default()); }
@@ -214,7 +216,8 @@ fn tooltip_end(batch: &mut HudBatch) {
 
 // ---- Hover scale -----------------------------------------------------------
 
-pub fn item_begin(game: &Game<'_>, batch: &HudBatch, x: f32, y: f32) {
+pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
+    flush_pending(batch);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
     if !animated || !s.enable || !s.hover {
@@ -255,10 +258,49 @@ pub fn item_end(batch: &mut HudBatch, x: f32, y: f32) {
         return;
     }
     let (cx, cy) = (x + 8.0, y + 8.0);
+    scale_range(batch, start, (cx, cy), scale);
+    let end = batch.vertices.len();
+    ITEMS.with_borrow_mut(|i| i.pending = Some((end, x, y, scale)));
+}
+
+/// The count text is drawn after the model (by `draw_item_decorations`), which cannot be hooked:
+/// scale the glyphs found inside the hovered slot when the next draw begins.
+fn flush_pending(batch: &mut HudBatch) {
+    let Some((start, x, y, scale)) = ITEMS.with_borrow_mut(|i| i.pending.take()) else { return };
+    let (cx, cy) = (x + 8.0, y + 8.0);
+    let Some(vertices) = batch.vertices.get_mut(start..) else { return };
+    for v in vertices.iter_mut().filter(|v| v.text == 1) {
+        if v.pos[0] >= x - 2.0 && v.pos[0] <= x + 18.0 && v.pos[1] >= y - 2.0 && v.pos[1] <= y + 18.0 {
+            v.pos[0] = cx + (v.pos[0] - cx) * scale;
+            v.pos[1] = cy + (v.pos[1] - cy) * scale;
+        }
+    }
+}
+
+/// Scale the geometry appended since `start` about `centre`, widening the pixel scissor of 3D models with it.
+fn scale_range(batch: &mut HudBatch, start: usize, centre: (f32, f32), scale: f32) {
+    let (cx, cy) = centre;
+    let px = batch.scale;
     let Some(vertices) = batch.vertices.get_mut(start..) else { return };
     for v in vertices {
         v.pos[0] = cx + (v.pos[0] - cx) * scale;
         v.pos[1] = cy + (v.pos[1] - cy) * scale;
+    }
+    let grow = |c: [u32; 4]| {
+        let (x, y, w, h) = (c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32);
+        let (mx, my) = (cx * px, cy * px);
+        let nx = mx + (x - mx) * scale;
+        let ny = my + (y - my) * scale;
+        [nx.max(0.0) as u32, ny.max(0.0) as u32, (w * scale).ceil() as u32, (h * scale).ceil() as u32]
+    };
+    for (range, blend) in batch.blends.iter_mut() {
+        if range.start as usize >= start {
+            match blend {
+                Blend::Depth(c) => *c = grow(*c),
+                Blend::DepthGlint(c) => *c = grow(*c),
+                _ => {}
+            }
+        }
     }
 }
 
