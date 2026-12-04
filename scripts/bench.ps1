@@ -12,9 +12,11 @@ function Measure-Run([string]$name, [bool]$vanilla) {
     $cmds = (1..$Cycles | ForEach-Object { $cycle }) -join ';'
     & "$PSScriptRoot\run-ctl.ps1" -Candidate $Candidate -Name $name -Commands $cmds
     $proc.Refresh(); $f1 = (& $ctl --socket $sock status | ConvertFrom-Json).frames; $c1 = $proc.CPU
-    $proc | Stop-Process -Force
+    $proc | Stop-Process -Force; Start-Sleep 2
+    Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue
     [pscustomobject]@{ Variant = $(if ($vanilla) { 'vanilla' } else { 'gui_tween' }); Frames = $f1 - $f0; CpuSec = [math]::Round($c1 - $c0, 2); CpuMsPerFrame = [math]::Round(1000 * ($c1 - $c0) / ($f1 - $f0), 3) }
 }
-$rows = foreach ($r in 1..$Rounds) { Measure-Run "b$r-mod" $false; Measure-Run "b$r-van" $true }
+$stamp = Get-Date -Format HHmmss
+$rows = foreach ($r in 1..$Rounds) { Measure-Run "b$stamp-$r-mod" $false; Measure-Run "b$stamp-$r-van" $true }
 $rows | Format-Table -AutoSize | Out-String
 $rows | ConvertTo-Json | Set-Content (Join-Path $project 'target\bench-last.json')
