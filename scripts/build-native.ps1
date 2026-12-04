@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Candidate, [switch]$Resume)
+param([Parameter(Mandatory)][string]$Candidate, [switch]$Resume, [string[]]$Extra = @())
 # Builds the native mod with the Horizon launcher using the project-local launcher home.
 # Read-only references: launcher exe and SDK mirror in the Smooth Scrolling workspace.
 $ErrorActionPreference = 'Stop'
@@ -18,6 +18,7 @@ if (!$Resume) {
     foreach ($n in 'horizon-mod.toml', 'LICENSE', 'NOTICE.md') {
         if (Test-Path "$project\$n") { Copy-Item -LiteralPath "$project\$n" -Destination $package }
     }
+    foreach ($e in $Extra) { Copy-Item -LiteralPath $e -Destination (Join-Path (Join-Path $stage 'packages') (Split-Path $e -Leaf)) -Recurse }
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $hmod = "$stage\$Candidate.hmod"

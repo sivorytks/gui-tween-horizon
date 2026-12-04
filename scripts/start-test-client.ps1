@@ -1,10 +1,10 @@
-param([Parameter(Mandatory)][string]$Candidate, [string]$Name = 'run1')
+param([Parameter(Mandatory)][string]$Candidate, [string]$Name = 'run1', [switch]$Vanilla)
 # Starts a hidden standalone Horizon client with the built candidate and a control socket.
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
 $home_ = Join-Path $project 'target\launcher-home'
 $version = (Get-Content "$home_\instances.json" -Raw | ConvertFrom-Json).instances.horizon.version
-if ($version -notmatch '^native-0b14f8a-[a-f0-9]+$') { throw "Unexpected native version: $version" }
+if ($Vanilla) { $version = 'nightly-2026-11-18-0b14f8a' } elseif ($version -notmatch '^native-0b14f8a-[a-f0-9]+$') { throw "Unexpected native version: $version" }
 $base = Join-Path $project "target\runs\$Candidate-$Name"
 $run = Join-Path $base 'standalone'; $visual = Join-Path $base 'visual'
 if (Test-Path $base) { throw "Run already exists: $base" }
