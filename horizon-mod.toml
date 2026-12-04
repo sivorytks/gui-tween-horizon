@@ -103,3 +103,14 @@ bindings = [
     { name = "x", ty = "f32", value = "x" },
     { name = "y", ty = "f32", value = "y" },
 ]
+
+[[native.mixin]]
+id = "event_begin"
+target = "horizon_client::game::Game<'_>::handle_window_event_inner"
+kind = "HEAD"
+priority = 300
+helper = "src/mixins/event_begin.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "event", ty = "&WindowEvent", value = "&event" },
+]

@@ -20,6 +20,9 @@ struct Host {
     epoch: Option<Instant>,
     loaded: bool,
     bypass: bool,
+    cache: Option<Frame>,
+    shift: (f32, f32),
+    desired: (f32, f32),
 }
 
 thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
@@ -45,6 +48,12 @@ fn load(game: &Game<'_>) {
     num("close_move_y", &mut s.close_move_y);
     num("tooltip_duration", &mut s.tooltip_duration);
     num("hover_scale", &mut s.hover_scale);
+    // Development knob: slow every animation down (used for frame-by-frame inspection).
+    if let Some(k) = std::env::var("GUI_TWEEN_TIME_SCALE").ok().and_then(|v| v.parse::<f32>().ok()).filter(|k| *k > 0.0) {
+        for d in [&mut s.window_move_duration, &mut s.window_gradient_duration, &mut s.close_move_duration, &mut s.close_gradient_duration, &mut s.tooltip_duration, &mut s.hover_duration] {
+            *d *= k;
+        }
+    }
     settings::publish(s);
 }
 
@@ -68,10 +77,8 @@ fn animate_key(h: &mut Host, game: &Game<'_>) -> Option<u8> {
 pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
     HOST.with_borrow_mut(|h| {
         if !h.loaded { h.loaded = true; load(game); }
-        let key = animate_key(h, game);
-        let t = now(h);
-        let s = settings::current();
-        h.frame = h.window.frame(key, t, &s).map(|f| (f, batch.vertices.len()));
+        let _ = animate_key(h, game);
+        h.frame = h.cache.map(|f| (f, batch.vertices.len()));
     });
 }
 
@@ -119,6 +126,7 @@ pub fn close_key(game: &Game<'_>, key: KeyCode) -> bool {
 /// Runs the real close once the animation has finished. Called every frame with `&mut Game`.
 pub fn close_tick(game: &mut Game<'_>) {
     items_frame();
+    frame_prepare(game);
     let due = HOST.with_borrow_mut(|h| {
         if !h.window.is_closing() { return false; }
         let t = now(h);
@@ -252,4 +260,40 @@ pub fn item_end(batch: &mut HudBatch, x: f32, y: f32) {
         v.pos[0] = cx + (v.pos[0] - cx) * scale;
         v.pos[1] = cy + (v.pos[1] - cy) * scale;
     }
+}
+
+// ---- Cursor alignment ------------------------------------------------------
+// The screen is drawn shifted by the animation offset while its layout (every hit area, hover highlight
+// and tooltip) stays logical. `game.cursor` therefore carries the opposite shift, so that what the player
+// sees under the pointer is what is hit. The shift is replaced at every frame and every non-move event;
+// a `CursorMoved` event overwrites the cursor with the raw position, which resets it.
+
+use winit::event::WindowEvent;
+
+fn set_shift(game: &mut Game<'_>, new: (f32, f32)) {
+    let old = HOST.with_borrow_mut(|h| std::mem::replace(&mut h.shift, new));
+    game.cursor.0 += old.0 - new.0;
+    game.cursor.1 += old.1 - new.1;
+}
+
+/// `hud_layers` HEAD: evaluate this frame's animation once and shift the cursor.
+fn frame_prepare(game: &mut Game<'_>) {
+    let off = HOST.with_borrow_mut(|h| {
+        let key = animate_key(h, game);
+        let t = now(h);
+        let s = settings::current();
+        h.cache = h.window.frame(key, t, &s);
+        h.desired = h.cache.map_or((0.0, 0.0), |f| (f.dx, f.dy));
+        h.desired
+    });
+    set_shift(game, off);
+}
+
+pub fn event_begin(game: &mut Game<'_>, event: &WindowEvent) {
+    if matches!(event, WindowEvent::CursorMoved { .. }) {
+        HOST.with_borrow_mut(|h| h.shift = (0.0, 0.0));
+        return;
+    }
+    let cur = HOST.with_borrow(|h| h.desired);
+    set_shift(game, cur);
 }
