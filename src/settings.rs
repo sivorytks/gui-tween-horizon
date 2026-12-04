@@ -28,6 +28,15 @@ pub struct Settings {
     pub hover_duration: f32,
     pub hover_ease: Ease,
     pub hover_scale: f32,
+    pub click: bool,
+    pub click_scale: f32,
+    pub click_strength: f32,
+    pub click_duration: f32,
+    pub drag: bool,
+    pub drag_params: crate::drag::DragParams,
+    pub output: bool,
+    pub output_duration: f32,
+    pub output_ease: Ease,
 }
 
 impl Default for Settings {
@@ -55,6 +64,15 @@ impl Default for Settings {
             hover_duration: 4.0,
             hover_ease: Ease::InOutSine,
             hover_scale: 1.2,
+            click: true,
+            click_scale: 1.2,
+            click_strength: 0.2,
+            click_duration: 5.0,
+            drag: true,
+            drag_params: crate::drag::DragParams { max_angle: 15.0, sensitivity: 8.0, stiffness: 26.0, damping: 0.25 },
+            output: true,
+            output_duration: 5.0,
+            output_ease: Ease::OutBack,
         }
     }
 }

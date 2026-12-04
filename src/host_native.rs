@@ -48,6 +48,13 @@ fn load(game: &Game<'_>) {
     num("close_move_y", &mut s.close_move_y);
     num("tooltip_duration", &mut s.tooltip_duration);
     num("hover_scale", &mut s.hover_scale);
+    flag("click", &mut s.click);
+    flag("drag", &mut s.drag);
+    flag("output", &mut s.output);
+    num("click_scale", &mut s.click_scale);
+    num("click_strength", &mut s.click_strength);
+    num("click_duration", &mut s.click_duration);
+    num("output_duration", &mut s.output_duration);
     // Development knob: slow every animation down (used for frame-by-frame inspection).
     if let Some(k) = std::env::var("GUI_TWEEN_TIME_SCALE").ok().and_then(|v| v.parse::<f32>().ok()).filter(|k| *k > 0.0) {
         for d in [&mut s.window_move_duration, &mut s.window_gradient_duration, &mut s.close_move_duration, &mut s.close_gradient_duration, &mut s.tooltip_duration, &mut s.hover_duration] {
@@ -140,25 +147,45 @@ pub fn close_tick(game: &mut Game<'_>) {
     HOST.with_borrow_mut(|h| h.bypass = false);
 }
 
-// ---- Tooltip fade ----------------------------------------------------------
+// ---- Item effects ------------------------------------------------------------
 
-use horizon_client::items::ItemStack;
 use gui_tween_core::{
+    drag::{DragTween, click_pulse},
     ease::tween as lerp,
     tween::{TICKS_PER_SECOND, Tween},
 };
+use horizon_client::items::ItemStack;
 use std::collections::HashMap;
+
+/// Geometry appended since `start` that still has to be transformed once the draw call is over
+/// (`draw_item_decorations` and `draw_slot_item` cannot be given a RETURN hook).
+struct Pending {
+    start: usize,
+    centre: (f32, f32),
+    scale: f32,
+    angle: f32,
+    /// Only the count glyphs (decorations) instead of the whole range.
+    text_only: bool,
+    /// False until the draw call it belongs to has started (a slot's own model draws after `slot_begin`).
+    armed: bool,
+}
 
 #[derive(Default)]
 struct Items {
     last_t: Option<f64>,
+    dt: f32,
     tip: Option<(ItemStack, f64)>,
     tip_seen: bool,
     tip_start: Option<usize>,
     hover: HashMap<(i32, i32), Tween>,
     hovered: Option<(i32, i32)>,
-    item_start: Option<usize>,
-    pending: Option<(usize, f32, f32, f32)>,
+    pending: Vec<Pending>,
+    cur: Option<Pending>,
+    drag: DragTween,
+    carried_seen: bool,
+    click_start: Option<f64>,
+    outputs: HashMap<usize, (ItemStack, Tween, bool)>,
+    slot_start: Option<(usize, usize, f32, f32)>,
 }
 
 thread_local! { static ITEMS: RefCell<Items> = RefCell::new(Items::default()); }
@@ -171,11 +198,20 @@ fn items_frame() {
             i.tip = None;
         }
         i.tip_seen = false;
-        let dt = i.last_t.replace(t).map_or(0.0, |p| ((t - p) as f32 * TICKS_PER_SECOND).clamp(0.0, 10.0));
+        if !i.carried_seen {
+            i.drag.stop();
+        }
+        i.carried_seen = false;
+        i.dt = i.last_t.replace(t).map_or(0.0, |p| ((t - p) as f32 * TICKS_PER_SECOND).clamp(0.0, 10.0));
+        let dt = i.dt;
         for tw in i.hover.values_mut() {
             tw.advance(dt);
         }
         i.hover.retain(|_, tw| !(tw.finished() && tw.to == 1.0));
+        i.outputs.retain(|_, (_, _, seen)| std::mem::replace(seen, false));
+        for (_, tw, _) in i.outputs.values_mut() {
+            tw.advance(dt);
+        }
     });
 }
 
@@ -214,20 +250,109 @@ fn tooltip_end(batch: &mut HudBatch) {
     }
 }
 
-// ---- Hover scale -----------------------------------------------------------
+/// Scale and rotate the geometry in `range` about `centre`; the pixel scissor of 3D models follows.
+fn transform_range(batch: &mut HudBatch, start: usize, centre: (f32, f32), scale: f32, angle_deg: f32, text_only: bool) {
+    let (cx, cy) = centre;
+    let (sin, cos) = angle_deg.to_radians().sin_cos();
+    let px = batch.scale;
+    let Some(vertices) = batch.vertices.get_mut(start..) else { return };
+    for v in vertices.iter_mut().filter(|v| !text_only || (v.text == 1 && near(v.pos, centre))) {
+        let (dx, dy) = ((v.pos[0] - cx) * scale, (v.pos[1] - cy) * scale);
+        v.pos[0] = cx + dx * cos - dy * sin;
+        v.pos[1] = cy + dx * sin + dy * cos;
+    }
+    if text_only {
+        return;
+    }
+    // A rotated, scaled 16x16 box fits in a square of side 16 * scale * (|sin| + |cos|).
+    let grow = (scale * (sin.abs() + cos.abs())).max(scale);
+    let widen = |c: [u32; 4]| {
+        let (x, y, w, h) = (c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32);
+        let (mx, my) = (cx * px, cy * px);
+        let nx = mx + (x - mx) * grow;
+        let ny = my + (y - my) * grow;
+        [nx.max(0.0) as u32, ny.max(0.0) as u32, (w * grow).ceil() as u32, (h * grow).ceil() as u32]
+    };
+    for (range, blend) in batch.blends.iter_mut() {
+        if range.start as usize >= start {
+            match blend {
+                Blend::Depth(c) | Blend::DepthGlint(c) => *c = widen(*c),
+                _ => {}
+            }
+        }
+    }
+}
+
+fn near(pos: [f32; 2], centre: (f32, f32)) -> bool {
+    (pos[0] - centre.0).abs() <= 12.0 && (pos[1] - centre.1).abs() <= 12.0
+}
+
+/// Apply every deferred transform; the range ends where the next draw begins.
+fn flush_pending(batch: &mut HudBatch) {
+    flush_where(batch, true);
+}
+
+fn flush_where(batch: &mut HudBatch, armed_only: bool) {
+    let list: Vec<Pending> = ITEMS.with_borrow_mut(|i| {
+        let (go, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut i.pending).into_iter().partition(|p| p.armed || !armed_only);
+        i.pending = keep;
+        go
+    });
+    for p in list {
+        transform_range(batch, p.start, p.centre, p.scale, p.angle, p.text_only);
+    }
+}
+
+// ---- Item hover / carried item / output slots -------------------------------
 
 pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
     flush_pending(batch);
+    ITEMS.with_borrow_mut(|i| i.pending.iter_mut().for_each(|p| p.armed = true));
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
-    if !animated || !s.enable || !s.hover {
+    if !animated || !s.enable {
         return;
     }
+    let t = HOST.with_borrow_mut(now);
     let (cx, cy) = game.cursor;
-    let key = (x as i32, y as i32);
-    // The carried stack is drawn centred on the cursor: never a hover target.
     let carried = (cx - 8.0 - x).abs() < 0.01 && (cy - 8.0 - y).abs() < 0.01;
-    let over = !carried && cx >= x && cx < x + 16.0 && cy >= y && cy < y + 16.0;
+    let start = batch.vertices.len();
+    let centre = (x + 8.0, y + 8.0);
+    if carried {
+        // `renderFloatingItemBefore`: hover enable gates the 1.2x scale, a click pulses it, dragging sways it.
+        ITEMS.with_borrow_mut(|i| {
+            i.carried_seen = true;
+            let mut scale = if s.hover { s.click_scale } else { 1.0 };
+            if s.click {
+                if let Some(began) = i.click_start {
+                    let p = ((t - began) as f32 * TICKS_PER_SECOND) / s.click_duration.max(0.0001);
+                    if p < 1.0 {
+                        scale *= click_pulse(s.click_strength, p.max(0.0));
+                    } else {
+                        i.click_start = None;
+                    }
+                }
+            }
+            let mut angle = 0.0;
+            if s.drag {
+                i.drag.set_pos(x);
+                if i.drag.is_running() {
+                    let dt = i.dt;
+                    i.drag.update(dt, s.drag_params);
+                    angle = i.drag.angle();
+                }
+            }
+            if scale != 1.0 || angle != 0.0 {
+                i.cur = Some(Pending { start, centre, scale, angle, text_only: false, armed: true });
+            }
+        });
+        return;
+    }
+    if !s.hover {
+        return;
+    }
+    let over = cx >= x && cx < x + 16.0 && cy >= y && cy < y + 16.0;
+    let key = (x as i32, y as i32);
     ITEMS.with_borrow_mut(|i| {
         if over && i.hovered != Some(key) {
             if let Some(old) = i.hovered.and_then(|k| i.hover.get_mut(&k)) {
@@ -245,63 +370,52 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
             }
             i.hovered = None;
         }
-        i.item_start = i.hover.contains_key(&key).then(|| batch.vertices.len());
+        if let Some(scale) = i.hover.get(&key).map(Tween::value).filter(|v| (v - 1.0).abs() > 1e-4) {
+            i.cur = Some(Pending { start, centre, scale, angle: 0.0, text_only: false, armed: true });
+        }
     });
 }
 
-pub fn item_end(batch: &mut HudBatch, x: f32, y: f32) {
-    let key = (x as i32, y as i32);
-    let Some((start, scale)) = ITEMS.with_borrow_mut(|i| Some((i.item_start.take()?, i.hover.get(&key)?.value()))) else {
-        return;
-    };
-    if (scale - 1.0).abs() < 1e-4 {
-        return;
-    }
-    let (cx, cy) = (x + 8.0, y + 8.0);
-    scale_range(batch, start, (cx, cy), scale);
+/// Count glyphs are drawn after the model by a function that cannot be hooked, so the model's own transform
+/// is repeated for them when the next draw begins.
+pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
     let end = batch.vertices.len();
-    ITEMS.with_borrow_mut(|i| i.pending = Some((end, x, y, scale)));
+    let Some(p) = ITEMS.with_borrow_mut(|i| i.cur.take()) else { return };
+    transform_range(batch, p.start, p.centre, p.scale, p.angle, false);
+    ITEMS.with_borrow_mut(|i| i.pending.push(Pending { start: end, text_only: true, ..p }));
 }
 
-/// The count text is drawn after the model (by `draw_item_decorations`), which cannot be hooked:
-/// scale the glyphs found inside the hovered slot when the next draw begins.
-fn flush_pending(batch: &mut HudBatch) {
-    let Some((start, x, y, scale)) = ITEMS.with_borrow_mut(|i| i.pending.take()) else { return };
-    let (cx, cy) = (x + 8.0, y + 8.0);
-    let Some(vertices) = batch.vertices.get_mut(start..) else { return };
-    for v in vertices.iter_mut().filter(|v| v.text == 1) {
-        if v.pos[0] >= x - 2.0 && v.pos[0] <= x + 18.0 && v.pos[1] >= y - 2.0 && v.pos[1] <= y + 18.0 {
-            v.pos[0] = cx + (v.pos[0] - cx) * scale;
-            v.pos[1] = cy + (v.pos[1] - cy) * scale;
-        }
+pub fn slot_begin(game: &Game<'_>, batch: &HudBatch, slot: usize, stack: &Option<ItemStack>, x: f32, y: f32) {
+    let s = settings::current();
+    let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
+    if !animated || !s.enable || !s.output || !is_output_slot(slot) {
+        return;
     }
-}
-
-/// Scale the geometry appended since `start` about `centre`, widening the pixel scissor of 3D models with it.
-fn scale_range(batch: &mut HudBatch, start: usize, centre: (f32, f32), scale: f32) {
-    let (cx, cy) = centre;
-    let px = batch.scale;
-    let Some(vertices) = batch.vertices.get_mut(start..) else { return };
-    for v in vertices {
-        v.pos[0] = cx + (v.pos[0] - cx) * scale;
-        v.pos[1] = cy + (v.pos[1] - cy) * scale;
-    }
-    let grow = |c: [u32; 4]| {
-        let (x, y, w, h) = (c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32);
-        let (mx, my) = (cx * px, cy * px);
-        let nx = mx + (x - mx) * scale;
-        let ny = my + (y - my) * scale;
-        [nx.max(0.0) as u32, ny.max(0.0) as u32, (w * scale).ceil() as u32, (h * scale).ceil() as u32]
-    };
-    for (range, blend) in batch.blends.iter_mut() {
-        if range.start as usize >= start {
-            match blend {
-                Blend::Depth(c) => *c = grow(*c),
-                Blend::DepthGlint(c) => *c = grow(*c),
-                _ => {}
+    let Some(stack) = stack else { return };
+    let start = batch.vertices.len();
+    ITEMS.with_borrow_mut(|i| {
+        let entry = i.outputs.entry(slot);
+        use std::collections::hash_map::Entry;
+        let tw = match entry {
+            Entry::Occupied(mut e) => {
+                if &e.get().0 != stack {
+                    *e.get_mut() = (stack.clone(), Tween::new(0.0, 1.0, s.output_duration, s.output_ease), true);
+                }
+                e.get_mut().2 = true;
+                e.get().1
             }
+            Entry::Vacant(e) => e.insert((stack.clone(), Tween::new(0.0, 1.0, s.output_duration, s.output_ease), true)).1,
+        };
+        let scale = tw.value();
+        if (scale - 1.0).abs() > 1e-4 {
+            i.pending.push(Pending { start, centre: (x + 8.0, y + 8.0), scale, angle: 0.0, text_only: false, armed: false });
         }
-    }
+    });
+}
+
+/// Crafting-grid result in Horizon's slot numbering (`horizon-ctl`: "200 result").
+fn is_output_slot(slot: usize) -> bool {
+    slot == 200
 }
 
 // ---- Cursor alignment ------------------------------------------------------
@@ -310,7 +424,7 @@ fn scale_range(batch: &mut HudBatch, start: usize, centre: (f32, f32), scale: f3
 // sees under the pointer is what is hit. The shift is replaced at every frame and every non-move event;
 // a `CursorMoved` event overwrites the cursor with the raw position, which resets it.
 
-use winit::event::WindowEvent;
+use winit::event::{ElementState, WindowEvent};
 
 fn set_shift(game: &mut Game<'_>, new: (f32, f32)) {
     let old = HOST.with_borrow_mut(|h| std::mem::replace(&mut h.shift, new));
@@ -335,6 +449,16 @@ pub fn event_begin(game: &mut Game<'_>, event: &WindowEvent) {
     if matches!(event, WindowEvent::CursorMoved { .. }) {
         HOST.with_borrow_mut(|h| h.shift = (0.0, 0.0));
         return;
+    }
+    if matches!(event, WindowEvent::MouseInput { state: ElementState::Pressed, .. }) {
+        let t = HOST.with_borrow_mut(now);
+        let animated = HOST.with_borrow(|h| h.animated);
+        if animated {
+            ITEMS.with_borrow_mut(|i| {
+                i.click_start = Some(t);
+                i.drag.stop(); // `restClickTime`: a click restarts the sway
+            });
+        }
     }
     let cur = HOST.with_borrow(|h| h.desired);
     set_shift(game, cur);

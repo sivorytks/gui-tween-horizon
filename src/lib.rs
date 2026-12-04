@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod drag;
 pub mod ease;
 pub mod settings;
 pub mod tween;

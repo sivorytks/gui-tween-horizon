@@ -6,7 +6,7 @@
 #[path = "lib.rs"]
 mod core_logic;
 
-pub use core_logic::{ease, settings, tween, window};
+pub use core_logic::{drag, ease, settings, tween, window};
 
 #[derive(Default)]
 struct GuiTween;
@@ -26,6 +26,13 @@ impl mod_api::Hooks for GuiTween {
             mod_api::SettingSpec::range("tooltip_duration", "Items / Tooltip duration (ticks)", 0.0, 40.0, 1.0, d.tooltip_duration as f64),
             mod_api::SettingSpec::toggle("hover", "Items / Hover scale", d.hover),
             mod_api::SettingSpec::range("hover_scale", "Items / Hover scale factor", 1.0, 2.0, 0.05, d.hover_scale as f64),
+            mod_api::SettingSpec::toggle("click", "Items / Click pulse", d.click),
+            mod_api::SettingSpec::range("click_scale", "Items / Carried item scale", 1.0, 2.0, 0.05, d.click_scale as f64),
+            mod_api::SettingSpec::range("click_strength", "Items / Click pulse strength", 0.0, 1.0, 0.05, d.click_strength as f64),
+            mod_api::SettingSpec::range("click_duration", "Items / Click pulse duration (ticks)", 0.0, 40.0, 1.0, d.click_duration as f64),
+            mod_api::SettingSpec::toggle("drag", "Items / Drag sway", d.drag),
+            mod_api::SettingSpec::toggle("output", "Items / Output slot bounce", d.output),
+            mod_api::SettingSpec::range("output_duration", "Items / Output bounce duration (ticks)", 0.0, 40.0, 1.0, d.output_duration as f64),
         ];
         for spec in specs {
             registrar.register_setting(spec).expect("invalid GUI Tween setting declaration");
