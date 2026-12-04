@@ -11,4 +11,5 @@ references/
 upstream/
 tools/jdtls/
 tools/jdtls-data/
-scratch/.claude/*.backup
+scratch/
+.claude/*.backup
