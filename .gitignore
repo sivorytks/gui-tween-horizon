@@ -1,0 +1,14 @@
+target/
+.horizon/
+*.hmod
+*.log
+.env*
+*.pem
+*.key
+.claude/settings.local.json
+.claude/*.local.*
+references/
+upstream/
+tools/jdtls/
+tools/jdtls-data/
+scratch/.claude/*.backup

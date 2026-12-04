@@ -1,0 +1,1 @@
+Write-Output 'Reminder: reply to the user in Russian; code/docs/commits in English. Read docs/PROGRESS.md first; keep reads narrow; neighbours (smooth scrolling port, Particular) are read-only.'
