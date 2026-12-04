@@ -1,0 +1,50 @@
+id = "gui_tween"
+name = "GUI Tween"
+version = "0.1.0-alpha.1"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]
+license = "MIT"
+credits = "Original GUI Tween mod by remarxk (GUITween), MIT"
+
+[native]
+game = "26.3"
+horizon = "0b14f8acfd97fa2c750e42795249dcc981178ca4"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"
+
+[[native.module]]
+id = "host"
+file = "crates/horizon-client/src/game/interface/options.rs"
+name = "gui_tween_host"
+source = "src/host_native.rs"
+
+[[native.mixin]]
+id = "window_begin"
+target = "horizon_client::game::screen_backgrounds::Game<'_>::draw_screen_with_pre_hook"
+kind = "HEAD"
+helper = "src/mixins/window_begin.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "batch", ty = "&HudBatch", value = "&*batch" },
+]
+
+[[native.mixin]]
+id = "window_end"
+target = "horizon_client::game::screen_backgrounds::Game<'_>::draw_screen_with_post_hook"
+kind = "HEAD"
+helper = "src/mixins/window_end.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "settings_changed"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_setting_changed"
+kind = "HEAD"
+helper = "src/mixins/settings_changed.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "mod_id", ty = "&str", value = "mod_id" },
+    { name = "key", ty = "&str", value = "key" },
+]

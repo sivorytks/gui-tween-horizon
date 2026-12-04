@@ -1,0 +1,12 @@
+[package]
+name = "gui-tween-core"
+version = "0.1.0-alpha.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/native_lib.rs"
+
+[dependencies]
+mod_api = { package = "horizon-mod-api", path = ".horizon/sdk/api/crates/horizon-mod-api" }

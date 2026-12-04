@@ -1,13 +1,13 @@
 # Progress
 
 ## Current checkpoint (2026-12-04, alpha.1 in progress)
-- State: porting started. Target `0.1.0-alpha.1`, upstream `574b438`.
-- Done: pure-Rust core `src/ease.rs` (31 easing curves, `punch`, `shake`, formulas mirror upstream incl. quirks) and `src/tween.rs` (tick-based, FPS-independent `Tween`); 10 unit tests pass (`scripts/cargo.ps1 test --offline`). Status: implemented / functionally verified in unit tests only; not yet cross-checked against Java output.
-- Done: SDK survey of hook points (see `SDK_LIMITATIONS.md`). Route: native mixins on `draw_screen_with_pre/post_hook`, `draw_slot_item`, tooltip drawing; transform `HudBatch.vertices`.
-- Blocker for building a `.hmod`: the launcher needs its own `HORIZON_LAUNCHER_HOME` (rust toolchain 1.7 GB, cargo cache 0.3 GB, SDK version 1.4 GB, native build cache up to 3.2 GB). The neighbour's home is read-only; a project-local copy is needed. Awaiting owner decision.
-- Not done yet: LSP re-check, minimal native test mod, effects (window open/close, tooltip, hover), settings UI, parity comparison, in-game test, benchmarks.
-- Next: scaffold `horizon-mod.toml` + `Cargo.native.toml` + `src/native_lib.rs`, then first mixin (window open fade/slide).
+- Target `0.1.0-alpha.1`, upstream `574b438`.
+- Core (`src/ease.rs`, `src/tween.rs`, `src/window.rs`, `src/settings.rs`): 31 easing curves, FPS-independent tween, window-open state machine. 14 unit tests pass (`scripts/cargo.ps1 test --offline`). Not yet cross-checked against Java output.
+- Native mod: `horizon-mod.toml` (id `gui_tween`), `src/host_native.rs` (compiled into Horizon's `options` module), mixins in `src/mixins/`: `window_begin`/`window_end` (hook `draw_screen_with_pre_hook`/`post_hook`, slide + fade of vertices appended in between; full-screen backdrop only fades), `settings_changed`. Settings registered via `SettingSpec`: enable, window open on/off, offset Y, duration.
+- Build: `scripts/build-native.ps1 -Candidate <name>` builds a `.hmod` stage under `target/builds/<name>` and installs into the project-local launcher home `target/launcher-home` (6.3 GB copy of the cached SDK pieces from the neighbour; also `C:\ProgramData\horizon-launcher-0cc32312` holds the launcher's build root, with the mixin tools and Horizon source copied in because they are 404 on GitHub). First candidate `alpha1-a` compiled and installed (38 s).
+- Status: window-open effect **implemented, compiled; not yet run in game** (no functional/visual verification).
+- Not done: in-game test (need test client script adapted from the Smooth Scrolling `start-test-client.ps1`), close animation, tooltip fade, hover, hit-test checks, Smooth Scrolling/Swapping compat, parity vs Java, perf measurements, packaged `.hmod` install into a separate profile.
+- Next: launch a test client with the built mod and open the inventory; capture frames.
 
 ## Log
-- 2026-12-04: setup finished.
-- 2026-12-04: easing/tween core + SDK survey committed.
+- 2026-12-04: setup finished; core + SDK survey committed; native scaffold built.
