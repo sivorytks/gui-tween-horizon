@@ -15,6 +15,9 @@
     "PreToolUse": [
       { "matcher": "Edit|Write|NotebookEdit|PowerShell", "hooks": [ { "type": "command", "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".claude/hooks/guard-paths.ps1"], "timeout": 10 } ] }
     ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".claude/hooks/checkpoint.ps1"], "timeout": 30 } ] }
+    ],
     "PostToolUse": [
       { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".claude/hooks/rust-post-edit.ps1"], "timeout": 90 } ] }
     ]
