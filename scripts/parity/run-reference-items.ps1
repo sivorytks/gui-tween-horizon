@@ -1,4 +1,4 @@
-param([string]$Name = 'java-items', [ValidateSet('items','hud','overlays')][string]$Scenario = 'items',
+param([string]$Name = 'java-items', [ValidateSet('items','hud','overlays','motion')][string]$Scenario = 'items',
     [string]$PrismRoot = (Join-Path $env:APPDATA 'PrismLauncher'))
 # Runs the cached Java reference and captures its framebuffer without taking desktop input.
 $ErrorActionPreference = 'Stop'
@@ -70,6 +70,7 @@ try {
     $expected = switch ($Scenario) {
         'hud' { 'select','rewind','attack','use','release','xp','armor-up','armor-down','lack' }
         'overlays' { 'chat-open','chat-close','chat-message','boss-open','boss-hurt','boss-close' }
+        'motion' { 'move','same','place' }
         default { 'baseline','hover','pickup','drag','placed' }
     }
     foreach ($phase in $expected) {

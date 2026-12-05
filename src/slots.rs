@@ -24,8 +24,7 @@ pub enum Change {
 pub fn classify<K: PartialEq>(
     before: &HashMap<usize, Content<K>>,
     after: &HashMap<usize, Content<K>>,
-    carried_before: &Content<K>,
-    carried_after: &Content<K>,
+    carried_changed: bool,
 ) -> Vec<Change> {
     let mut changed: Vec<usize> = after
         .keys()
@@ -61,7 +60,8 @@ pub fn classify<K: PartialEq>(
             b.is_some() && (kind(b) != kind(a) || count(a) < count(b))
         })
         .collect();
-    if carried_before != carried_after {
+    // The carried stack and the slots can update in different frames, so the caller reports a recent change.
+    if carried_changed {
         // QUICK_CRAFT: the carried stack was spread over several slots.
         if gained.len() >= 2 && lost.is_empty() {
             return gained.into_iter().map(Change::Quick).collect();
@@ -274,7 +274,7 @@ mod tests {
         let b = m(&[(0, Some((1, 64))), (9, None), (10, None)]);
         let a = m(&[(0, None), (9, Some((1, 64))), (10, None)]);
         assert_eq!(
-            classify(&b, &a, &None, &None),
+            classify(&b, &a, false),
             vec![Change::Move { from: 0, to: 9 }]
         );
     }
@@ -284,16 +284,16 @@ mod tests {
         let b = m(&[(0, None), (1, None)]);
         let one = m(&[(0, Some((1, 64))), (1, None)]);
         assert_eq!(
-            classify(&b, &one, &Some((1, 64)), &None),
+            classify(&b, &one, true),
             vec![Change::Pickup(0)]
         );
         let two = m(&[(0, Some((1, 32))), (1, Some((1, 32)))]);
         assert_eq!(
-            classify(&b, &two, &Some((1, 64)), &None),
+            classify(&b, &two, true),
             vec![Change::Quick(0), Change::Quick(1)]
         );
         // Taking the whole stack leaves the slot empty: no pickup animation (upstream checks the slot after).
-        assert!(classify(&one, &b, &None, &Some((1, 64))).is_empty());
+        assert!(classify(&one, &b, true).is_empty());
     }
 
     #[test]
@@ -301,7 +301,7 @@ mod tests {
         let b = m(&[(0, Some((1, 5))), (5, Some((2, 1)))]);
         let a = m(&[(0, Some((2, 1))), (5, Some((1, 5)))]);
         assert_eq!(
-            classify(&b, &a, &None, &None),
+            classify(&b, &a, false),
             vec![
                 Change::Move { from: 0, to: 5 },
                 Change::Move { from: 5, to: 0 }

@@ -337,6 +337,8 @@ struct Items {
     slot_prev: HashMap<usize, Option<(ItemStack, u32)>>,
     slot_pos: HashMap<usize, (f32, f32)>,
     carried_prev: Option<(ItemStack, u32)>,
+    /// When the carried stack last changed (seconds); slot updates may arrive a few frames later.
+    carried_changed_at: Option<f64>,
     /// Vertex ranges of item models drawn this frame: the window fade applies to items and text only (upstream `pushAlpha`).
     item_start: Option<usize>,
     capture_ranges: bool,
@@ -373,9 +375,13 @@ fn items_frame(carried: Option<&ItemStack>) {
         // Container item motion: classify what changed since the previous drawn frame (upstream reacts to its click packet).
         let s = settings::current();
         let carried = carried.map(kind_of);
+        if carried != i.carried_prev {
+            i.carried_changed_at = Some(t);
+        }
+        let recent = i.carried_changed_at.is_some_and(|at| t - at < 0.3);
         if !i.slot_now.is_empty() {
             if i.slot_prev.len() == i.slot_now.len() {
-                let changes = classify(&i.slot_prev, &i.slot_now, &i.carried_prev, &carried);
+                let changes = classify(&i.slot_prev, &i.slot_now, recent);
                 let pos = &i.slot_pos;
                 i.motion.start(&changes, &s.items, |n| pos.get(&n).copied());
             } else {
@@ -665,7 +671,7 @@ pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
     };
     transform_range(batch, p.start, p.centre, p.scale, p.angle, p.offset, false);
     let (scale, angle) = p.decoration.unwrap_or((p.scale, p.angle));
-    if scale == 1.0 && angle == 0.0 {
+    if scale == 1.0 && angle == 0.0 && p.offset == (0.0, 0.0) {
         return;
     }
     ITEMS.with_borrow_mut(|i| {

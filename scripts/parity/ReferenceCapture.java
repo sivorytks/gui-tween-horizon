@@ -10,6 +10,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.fml.common.Mod;
@@ -147,9 +148,30 @@ public final class ReferenceCapture {
         command("boss-close", 800, "bossbar remove guitween:reference"),
     };
 
+    private static void input(Minecraft game, int slot, ContainerInput kind) {
+        var menu = game.player.containerMenu;
+        game.gameMode.handleContainerInput(menu.containerId, slot, 0, kind, game.player);
+    }
+
+    // Inventory menu slots: 9-35 main, 36-44 hotbar. Hotbar 1 and 3 hold planks so the carried stack has twins.
+    private final Step[] motion = {
+        new Step("", 1500, game -> {
+            for (String line : new String[] {"gamemode survival", "clear @s",
+                "item replace entity @s hotbar.1 with minecraft:oak_planks 20",
+                "item replace entity @s hotbar.2 with minecraft:stick 5",
+                "item replace entity @s hotbar.3 with minecraft:oak_planks 10"}) {
+                game.player.connection.sendCommand(line);
+            }
+        }),
+        new Step("", 900, game -> game.setScreenAndShow(new InventoryScreen(game.player))),
+        new Step("move", 500, game -> input(game, 38, ContainerInput.QUICK_MOVE)),
+        new Step("same", 1300, game -> input(game, 37, ContainerInput.PICKUP)),
+        new Step("place", 450, game -> input(game, 20, ContainerInput.PICKUP)),
+    };
+
     private void runSequence(Minecraft game, long now) {
         if (game.player == null) return;
-        Step[] steps = SCENARIO.equals("hud") ? hud : overlays;
+        Step[] steps = switch (SCENARIO) { case "hud" -> hud; case "motion" -> motion; default -> overlays; };
         if (started == 0) {
             started = now;
             steps[0].action().accept(game);
