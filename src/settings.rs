@@ -109,7 +109,8 @@ impl Default for Settings {
             window_move_ease: Ease::OutBack,
             window_gradient_duration: 8.0,
             window_gradient_ease: Ease::InOutSine,
-            window_close: true,
+            // Upstream 3.4.2 ships `enableCloseWindow = false`.
+            window_close: false,
             close_move_x: 0.0,
             close_move_y: 300.0,
             close_move_duration: 6.0,

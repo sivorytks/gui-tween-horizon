@@ -25,6 +25,8 @@ struct Host {
     /// Where this frame's screen drawing began, when it is recorded for a close animation.
     snap_start: Option<usize>,
     ghost: Ghost,
+    /// Clock reading this frame's poses were computed with.
+    frame_t: f64,
 }
 
 /// The last drawn frame of an animated screen, untransformed. After Escape / the inventory key the real
@@ -183,10 +185,25 @@ pub fn window_end(game: &Game<'_>, batch: &mut HudBatch) {
         record_ghost(batch, start);
     }
     let frame = HOST.with_borrow_mut(|h| h.frame.take());
-    let Some((frame, start)) = frame.or_else(|| draw_ghost(game, batch)) else {
+    if let Some((frame, start)) = frame.or_else(|| draw_ghost(game, batch)) {
+        transform_window(batch, frame, start);
+    }
+    draw_probe(game, batch);
+}
+
+/// Development aid: `GUI_TWEEN_PROBE=1` paints a 4x4 GUI px square at the top left whose colour carries the
+/// window animation clock (red = ticks since open x 20, green = ticks since close x 20, blue = 200), so a
+/// screenshot can be matched to the animation tick it shows.
+fn draw_probe(game: &Game<'_>, batch: &mut HudBatch) {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ON.get_or_init(|| std::env::var_os("GUI_TWEEN_PROBE").is_some()) {
         return;
-    };
-    transform_window(batch, frame, start);
+    }
+    let (open, close) = HOST.with_borrow(|h| h.window.probe(h.frame_t));
+    let channel = |v: Option<f32>| (v.unwrap_or(0.0) * 20.0).clamp(0.0, 255.0) as u32;
+    // HUD colours are 0xAABBGGRR.
+    let color = 0xff00_0000 | (200 << 16) | (channel(close) << 8) | channel(open);
+    batch.fill(&game.gui.atlas, 0.0, 0.0, 4.0, 4.0, color);
 }
 
 /// Copies the screen's untransformed geometry (it is replaced every frame, reusing the buffers).
@@ -225,9 +242,8 @@ fn draw_ghost(game: &Game<'_>, batch: &mut HudBatch) -> Option<(Frame, usize)> {
         if !h.window.is_closing() {
             return None;
         }
-        let t = now(h);
         let s = settings::current();
-        let frame = h.window.ghost_frame(t, &s)?;
+        let frame = h.window.ghost_frame(h.frame_t, &s)?;
         let g = &h.ghost;
         if g.vertices.is_empty() || g.size != [batch.width, batch.height] {
             h.window.clear_close();
@@ -526,7 +542,9 @@ fn tooltip_end(batch: &mut HudBatch) {
     let Some(vertices) = batch.vertices.get_mut(start..) else {
         return;
     };
-    for v in vertices {
+    // Upstream pushes a font and a sprite alpha, but in the rendered Java 26.3 frames only the text fades:
+    // the tooltip background is drawn at full opacity from the first frame. Match what is rendered.
+    for v in vertices.iter_mut().filter(|v| v.text == 1) {
         let a = ((v.color >> 24) & 0xff) as f32 * alpha;
         v.color = (v.color & 0x00ff_ffff) | ((a as u32) << 24);
     }
@@ -766,7 +784,22 @@ pub fn slot_begin(
         }
         i.slot_now.insert(slot, stack.as_ref().map(kind_of));
         i.slot_pos.insert(slot, (x, y));
-        let Some(stack) = stack else { return };
+        let Some(stack) = stack else {
+            // Upstream keys the hover tween on the slot and drops it when the slot renders empty: a stack placed
+            // under a still pointer is not enlarged until the pointer leaves the slot and comes back.
+            let (cx, cy) = game.cursor;
+            if s.hover && cx >= x && cx < x + 16.0 && cy >= y && cy < y + 16.0 {
+                let key = (x as i32, y as i32);
+                if i.hovered != Some(key) {
+                    if let Some(old) = i.hovered.and_then(|k| i.hover.get_mut(&k)) {
+                        old.retarget(1.0, s.hover_duration, s.hover_ease);
+                    }
+                }
+                i.hover.remove(&key);
+                i.hovered = Some(key);
+            }
+            return;
+        };
         let mut fx = SlotFx::IDENTITY;
         if s.output && is_output_slot(slot) {
             use std::collections::hash_map::Entry;
@@ -833,6 +866,7 @@ fn frame_prepare(game: &mut Game<'_>) {
     let off = HOST.with_borrow_mut(|h| {
         let key = animate_key(h, game);
         let t = now(h);
+        h.frame_t = t;
         let s = settings::current();
         h.cache = h.window.frame(key, t, &s);
         h.desired = h.cache.map_or((0.0, 0.0), |f| (f.dx, f.dy));

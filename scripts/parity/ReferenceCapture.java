@@ -87,12 +87,12 @@ public final class ReferenceCapture {
                 begin(now);
             }
         } else if (phase == 5) {
+            capture(game, "placed", elapsed);
             if (pressed) button(game, false);
-            if (elapsed >= 300) {
+            if (elapsed >= 450) {
                 if (!inventory.getMenu().getCarried().isEmpty()) {
                     throw new IllegalStateException("Java fixture did not place the chest stack");
                 }
-                capture(game, "placed", elapsed);
                 begin(now);
             }
         } else if (phase == 6 && elapsed >= 450) {
@@ -107,8 +107,15 @@ public final class ReferenceCapture {
         return new Step(name, duration, game -> game.player.connection.sendCommand(command));
     }
 
+    // HUD and overlay runs look straight up at a clear noon sky so every element is measured over a flat background.
+    private static void skyView(Minecraft game) {
+        for (String line : new String[] {"gamemode survival", "time set noon", "weather clear"}) game.player.connection.sendCommand(line);
+        game.player.setXRot(-90f);
+    }
+
     private final Step[] hud = {
         new Step("", 1500, game -> {
+            skyView(game);
             for (String line : new String[] {"gamemode survival",
                 "item replace entity @s hotbar.0 with minecraft:iron_sword",
                 "item replace entity @s hotbar.1 with minecraft:oak_planks 16",
@@ -136,7 +143,7 @@ public final class ReferenceCapture {
     };
 
     private final Step[] overlays = {
-        new Step("", 1000, game -> {}),
+        new Step("", 1000, ReferenceCapture::skyView),
         new Step("chat-open", 600, game -> game.setScreenAndShow(new ChatScreen("", false))),
         new Step("chat-close", 650, game -> game.gui.screen().onClose()),
         command("chat-message", 700, "tellraw @s {\"text\":\"GUI Tween reference message\"}"),
@@ -170,9 +177,9 @@ public final class ReferenceCapture {
         new Step("place", 450, game -> input(game, 20, ContainerInput.PICKUP)),
     };
 
-    // Escape goes through Screen.keyPressed -> onClose, which is where GUI Tween starts its close animation.
+    // The game's own Escape code goes through Screen.keyPressed -> onClose, which is where GUI Tween starts its close animation.
     private static void escape(Minecraft game) {
-        if (game.gui.screen() != null) game.gui.screen().keyPressed(new KeyEvent(256, 0, 0));
+        if (game.gui.screen() != null) game.gui.screen().keyPressed(new KeyEvent(com.mojang.blaze3d.platform.InputConstants.KEY_ESCAPE, 0, 0));
     }
 
     // Window open/close timing; "interrupt" closes 150 ms into an opening.
@@ -191,6 +198,27 @@ public final class ReferenceCapture {
         new Step("interrupt", 800, ReferenceCapture::escape),
     };
 
+    private static final boolean SHOTS = !Boolean.getBoolean("guitween.noshots");
+    private java.io.PrintWriter ticks;
+    private java.lang.reflect.Field openTick, closeTick;
+
+    // Per-frame trace of GUI Tween's own window counters (GUITweenUtility.openScreenTick / closeScreenTick).
+    private void trace(String name, long elapsed) {
+        try {
+            if (ticks == null) {
+                Files.createDirectories(OUTPUT);
+                ticks = new java.io.PrintWriter(Files.newBufferedWriter(OUTPUT.resolve("ticks.csv")), true);
+                ticks.println("phase,ms,open_tick,close_tick");
+                Class<?> u = Class.forName("com.remarxk.guitween.GUITweenUtility");
+                openTick = u.getField("openScreenTick");
+                closeTick = u.getField("closeScreenTick");
+            }
+            ticks.println(name + "," + elapsed + "," + openTick.getFloat(null) + "," + closeTick.getFloat(null));
+        } catch (Exception error) {
+            throw new IllegalStateException("Could not trace GUI Tween counters", error);
+        }
+    }
+
     private void runSequence(Minecraft game, long now) {
         if (game.player == null) return;
         Step[] steps = switch (SCENARIO) {
@@ -204,7 +232,10 @@ public final class ReferenceCapture {
         if (phase >= steps.length) return;
         Step step = steps[phase];
         long elapsed = (now - started) / 1_000_000L;
-        if (!step.name().isEmpty()) capture(game, step.name(), elapsed);
+        if (!step.name().isEmpty()) {
+            if (SCENARIO.equals("window")) trace(step.name(), elapsed);
+            if (SHOTS) capture(game, step.name(), elapsed);
+        }
         if (elapsed < step.duration()) return;
         begin(now);
         if (phase < steps.length) steps[phase].action().accept(game);
@@ -222,15 +253,24 @@ public final class ReferenceCapture {
         if (elapsed < nextCapture) return;
         nextCapture = elapsed + 12;
         Path file = OUTPUT.resolve("%s-%02d-%04d.png".formatted(name, frame++, elapsed));
-        Screenshot.takeScreenshot(game.gameRenderer.mainRenderTarget(), image -> {
+        // Only the read-back stays on the render thread; PNG encoding would otherwise stall frames and slow
+        // GUI Tween's per-frame clock (getGameTimeDeltaTicks) during the captured animation.
+        Screenshot.takeScreenshot(game.gameRenderer.mainRenderTarget(), image -> WRITER.execute(() -> {
             try (image) {
                 Files.createDirectories(OUTPUT);
                 image.writeToFile(file);
             } catch (Exception error) {
-                throw new IllegalStateException("Could not save Java reference frame " + file, error);
+                System.err.println("Could not save Java reference frame " + file + ": " + error);
             }
-        });
+        }));
     }
+
+    private static final java.util.concurrent.ExecutorService WRITER =
+        java.util.concurrent.Executors.newFixedThreadPool(2, task -> {
+            Thread thread = new Thread(task, "reference-png");
+            thread.setDaemon(true);
+            return thread;
+        });
 
     private static void point(Minecraft game, int x, int y) {
         var window = game.getWindow();

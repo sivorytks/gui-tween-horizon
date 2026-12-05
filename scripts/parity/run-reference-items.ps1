@@ -1,5 +1,5 @@
 param([string]$Name = 'java-items', [ValidateSet('items','hud','overlays','motion','window')][string]$Scenario = 'items',
-    [int]$Width = 854, [int]$Height = 480, [int]$GuiScale = 0, [int]$MaxFps = 0,
+    [int]$Width = 854, [int]$Height = 480, [int]$GuiScale = 0, [int]$MaxFps = 0, [string[]]$Set = @(), [switch]$NoShots,
     [string]$PrismRoot = (Join-Path $env:APPDATA 'PrismLauncher'))
 # Runs the cached Java reference and captures its framebuffer without taking desktop input.
 $ErrorActionPreference = 'Stop'
@@ -33,6 +33,11 @@ if ($Scenario -eq 'hud') {
     (Get-Content -LiteralPath $cfg) -replace 'enableHoldZoomTransition = false','enableHoldZoomTransition = true' |
         Set-Content -LiteralPath $cfg -Encoding utf8NoBOM
 }
+foreach ($kv in $Set) {
+    $k, $val = $kv.Split('=', 2)
+    $cfg = "$isolated/config/guitween-client.toml"
+    (Get-Content -LiteralPath $cfg) -replace "^(\s*$k\s*=).*$", "`$1 $val" | Set-Content -LiteralPath $cfg -Encoding utf8NoBOM
+}
 Copy-Item -LiteralPath "$reference/saves/New World" -Destination "$isolated/saves/New World" -Recurse
 (Get-Content -LiteralPath "$reference/options.txt") -replace '^pauseOnLostFocus:.*$','pauseOnLostFocus:false' -replace '^renderDistance:.*$','renderDistance:3' -replace '^inactivityFpsLimit:.*$','inactivityFpsLimit:"minimized"' |
     ForEach-Object { if ($GuiScale -gt 0) { $_ -replace '^guiScale:.*$',"guiScale:$GuiScale" } else { $_ } } |
@@ -52,7 +57,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Reference fixture compile failed.' }
 & "$jdk/jar.exe" --create --file "$isolated/mods/tween-reference-capture.jar" -C "$isolated/helper" .
 if ($LASTEXITCODE -ne 0) { throw 'Reference fixture packaging failed.' }
 $arguments = @(
-    '-Xmx3G', '-XX:ActiveProcessorCount=4', '-XX:ErrorFile=./jvm-error-%p.log', "-Dguitween.reference=$Scenario",
+    '-Xmx3G', '-XX:ActiveProcessorCount=4', '-XX:ErrorFile=./jvm-error-%p.log', "-Dguitween.reference=$Scenario", "-Dguitween.noshots=$(([bool]$NoShots).ToString().ToLower())",
     '-Dorg.lwjgl.system.allocator=system', "-DlibraryDirectory=$PrismRoot/libraries",
     "-Dforgewrapper.librariesDir=$PrismRoot/libraries", "-Dforgewrapper.minecraft=$original", "-Dforgewrapper.installer=$installer",
     '-Djava.net.preferIPv6Addresses=system', '--add-opens', 'java.base/java.lang.invoke=ALL-UNNAMED',
@@ -77,9 +82,11 @@ try {
         'window' { 'open','close','reopen','interrupt' }
         default { 'baseline','hover','pickup','drag','placed' }
     }
+    if ($NoShots -and !(Test-Path "$isolated/frames/ticks.csv")) { throw "Java reference wrote no tick trace (exit code $($game.ExitCode)); see $isolated." }
+    if ($NoShots) { $expected = @() }
     foreach ($phase in $expected) {
         if (!(Get-ChildItem -LiteralPath "$isolated/frames" -Filter "$phase-*.png" -File -ErrorAction SilentlyContinue)) {
-            throw "Java reference did not capture $phase; see $isolated."
+            throw "Java reference did not capture $phase (exit code $($game.ExitCode)); see $isolated."
         }
     }
 } finally {

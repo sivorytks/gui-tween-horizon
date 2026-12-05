@@ -74,8 +74,12 @@ impl WindowState {
         {
             return false;
         }
-        let from = self.open_frame(now, s).unwrap_or_else(Self::rest);
-        self.closing = Some(Closing { start: now, from });
+        // Upstream `startCloseWindowTween`: the close always starts from the centred, fully visible pose,
+        // even when it interrupts an opening.
+        self.closing = Some(Closing {
+            start: now,
+            from: Self::rest(),
+        });
         true
     }
 
@@ -97,6 +101,15 @@ impl WindowState {
         // A screen is open: either it was reopened or the key did not close it. No ghost either way.
         self.closing = None;
         self.open_frame(now, s)
+    }
+
+    /// Elapsed animation ticks for diagnostics: (since the screen opened, since its close began).
+    pub fn probe(&self, now: f64) -> (Option<f32>, Option<f32>) {
+        let ticks = |at: f64| ((now - at) as f32 * TICKS_PER_SECOND).max(0.0);
+        (
+            self.key.map(|_| ticks(self.start)),
+            self.closing.map(|c| ticks(c.start)),
+        )
     }
 
     /// The pose of the closed screen's snapshot, `None` once the close animation is over.
@@ -145,6 +158,13 @@ fn progress(tick: f32, duration: f32) -> f32 {
 mod tests {
     use super::*;
 
+    fn closing() -> Settings {
+        Settings {
+            window_close: true,
+            ..Settings::default()
+        }
+    }
+
     #[test]
     fn starts_hidden_and_finishes() {
         let s = Settings::default();
@@ -189,7 +209,7 @@ mod tests {
 
     #[test]
     fn close_runs_then_finishes() {
-        let s = Settings::default();
+        let s = closing();
         let mut w = WindowState::default();
         w.frame(Some(1), 0.0, &s);
         w.frame(Some(1), 5.0, &s);
@@ -206,7 +226,7 @@ mod tests {
 
     #[test]
     fn reopening_cancels_the_ghost() {
-        let s = Settings::default();
+        let s = closing();
         let mut w = WindowState::default();
         w.frame(Some(1), 0.0, &s);
         w.frame(Some(1), 5.0, &s);
@@ -219,20 +239,29 @@ mod tests {
     }
 
     #[test]
-    fn close_from_mid_open_is_continuous() {
-        let s = Settings::default();
+    fn close_interrupting_open_starts_from_rest() {
+        let s = closing();
         let mut w = WindowState::default();
         w.frame(Some(1), 0.0, &s);
         let open = w.frame(Some(1), 0.1, &s).unwrap();
+        assert!(open.dy > 0.0);
         assert!(w.begin_close(Some(1), 0.1, &s));
         w.frame(None, 0.1, &s);
         let close = w.ghost_frame(0.1, &s).unwrap();
-        assert!((open.dy - close.dy).abs() < 1e-3 && (open.alpha - close.alpha).abs() < 1e-3);
+        assert_eq!((close.dy, close.alpha, close.dim), (0.0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn close_is_off_by_default_like_upstream() {
+        let s = Settings::default();
+        let mut w = WindowState::default();
+        w.frame(Some(1), 0.0, &s);
+        assert!(!w.begin_close(Some(1), 1.0, &s));
     }
 
     #[test]
     fn close_refused_when_disabled_or_wrong_screen() {
-        let mut s = Settings::default();
+        let mut s = closing();
         let mut w = WindowState::default();
         w.frame(Some(1), 0.0, &s);
         assert!(!w.begin_close(Some(2), 1.0, &s));
@@ -242,7 +271,7 @@ mod tests {
 
     #[test]
     fn screen_change_cancels_close() {
-        let s = Settings::default();
+        let s = closing();
         let mut w = WindowState::default();
         w.frame(Some(1), 0.0, &s);
         w.begin_close(Some(1), 1.0, &s);

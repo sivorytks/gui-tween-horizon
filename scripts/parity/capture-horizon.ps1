@@ -1,5 +1,6 @@
 param([Parameter(Mandatory)][string]$Candidate, [Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Scenario,
-    [switch]$Fresh, [switch]$Stop, [int]$GuiScale = 2, [int]$MaxFps = 60, [int]$Frames = 14)
+    [switch]$Fresh, [switch]$Stop, [int]$GuiScale = 2, [int]$MaxFps = 60, [int]$Frames = 14,
+    [string[]]$Setting = @(), [switch]$Probe)
 # Timed Horizon frame capture, named like the Java fixture: <phase>-<NN>-<ms since the input>.png.
 # Each phase is: setup commands, the input command, then $Frames screenshots stamped when their reply arrives.
 $ErrorActionPreference = 'Stop'
@@ -18,10 +19,48 @@ $phases = switch ($Scenario) {
             @{ name = 'interrupt'; before = @(); input = 'key esc tap'; frames = $Frames }
         )
     }
+    'items' {
+        # Same pointer path as the Java fixture at GUI scale 2 in 960x540: leftPos 152, topPos 52, hotbar slot 0 at (168, 201).
+        $setup += '; command item replace entity @s hotbar.0 with minecraft:chest 2; sleep 1; open-inventory; sleep 0.8'
+        @(
+            @{ name = 'baseline'; before = @(); input = 'scroll-at 144 201 1'; frames = 1 },
+            @{ name = 'hover'; before = @('sleep 0.3'); input = 'scroll-at 168 201 1'; frames = 12 },
+            @{ name = 'pickup'; before = @(); input = 'click-at 168 201'; frames = 8 },
+            @{ name = 'drag'; before = @('sleep 0.2'); input = 'scroll-at 208 179 1'; frames = 12 },
+            @{ name = 'placed'; before = @(); input = 'click-at 208 179'; frames = 8 }
+        )
+    }
+    'hud' {
+        # Mirrors the Java `hud` fixture steps (ReferenceCapture.hud); frames cover each Java step duration.
+        $setup += '; command time set noon; command weather clear; look 0 -90; command item replace entity @s hotbar.0 with minecraft:iron_sword; command item replace entity @s hotbar.1 with minecraft:oak_planks 16; command item replace entity @s hotbar.2 with minecraft:bow; command item replace entity @s hotbar.3 with minecraft:arrow 8; command xp set @s 3 levels; command item replace entity @s armor.chest with minecraft:air; select 1; sleep 1.5'
+        @(
+            @{ name = 'select'; before = @(); input = 'select 2'; frames = 4 },
+            @{ name = 'rewind'; before = @(); input = 'select 1'; frames = 14 },
+            @{ name = 'attack'; before = @(); input = 'mouse left click'; frames = 11 },
+            @{ name = 'use'; before = @('select 3', 'sleep 0.6'); input = 'mouse right down'; frames = 12 },
+            @{ name = 'release'; before = @(); input = 'mouse right up'; frames = 12 },
+            @{ name = 'xp'; before = @(); input = 'command xp set @s 19 levels'; frames = 12 },
+            @{ name = 'armor-up'; before = @(); input = 'command item replace entity @s armor.chest with minecraft:diamond_chestplate'; frames = 12 },
+            @{ name = 'armor-down'; before = @(); input = 'command item replace entity @s armor.chest with minecraft:air'; frames = 12 },
+            @{ name = 'lack'; before = @('select 1', 'sleep 0.6'); input = 'command item replace entity @s hotbar.0 with minecraft:air'; frames = 13 }
+        )
+    }
+    'overlays' {
+        # Mirrors the Java `overlays` fixture (ReferenceCapture.overlays).
+        $setup += '; command time set noon; command weather clear; look 0 -90; sleep 1'
+        @(
+            @{ name = 'chat-open'; before = @(); input = 'key t tap'; frames = 13 },
+            @{ name = 'chat-close'; before = @(); input = 'key esc tap'; frames = 14 },
+            @{ name = 'chat-message'; before = @(); input = 'command tellraw @s {"text":"GUI Tween reference message"}'; frames = 15 },
+            @{ name = 'boss-open'; before = @('command bossbar add guitween:reference Reference', 'command bossbar set guitween:reference value 100'); input = 'command bossbar set guitween:reference players @s'; frames = 17 },
+            @{ name = 'boss-hurt'; before = @(); input = 'command bossbar set guitween:reference value 20'; frames = 17 },
+            @{ name = 'boss-close'; before = @(); input = 'command bossbar remove guitween:reference'; frames = 17 }
+        )
+    }
     default { throw "Unknown scenario $Scenario" }
 }
 if ($Fresh) {
-    & "$project\scripts\run-ctl.ps1" -Candidate $Candidate -Name $Name -Fresh -Commands $setup | Out-Null
+    & "$project\scripts\run-ctl.ps1" -Candidate $Candidate -Name $Name -Fresh -Commands $setup -Setting $Setting -Probe:$Probe | Out-Null
 }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $ctl = "$base\standalone\horizon-ctl.exe"
@@ -36,12 +75,12 @@ foreach ($p in $phases) {
     $stamps = @{}
     $lines | & $ctl --socket $socket script | ForEach-Object {
         if ($i -eq $inputIndex) { $sw.Start() }
-        if ($i -gt $inputIndex) { $stamps[$i - $inputIndex - 1] = [math]::Round($sw.Elapsed.TotalMilliseconds) }
+        if ($i -gt $inputIndex) { $stamps[$i - $inputIndex - 1] = [int][math]::Round($sw.Elapsed.TotalMilliseconds) }
         $i++
     }
     for ($k = 0; $k -lt $p.frames; $k++) {
         $src = "{0}\{1}-{2:d2}.png" -f $out, $p.name, $k
-        if (Test-Path $src) { Rename-Item $src ("{0}-{1:d2}-{2:d4}.png" -f $p.name, $k, $stamps[$k]) }
+        if (Test-Path $src) { Rename-Item $src ("{0}-{1:d2}-{2:d4}.png" -f $p.name, $k, [int]$stamps[$k]) }
     }
 }
 if ($Stop) {
