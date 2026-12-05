@@ -175,7 +175,7 @@ pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
     });
 }
 
-pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
+pub fn window_end(game: &Game<'_>, batch: &mut HudBatch) {
     flush_pending(batch);
     tooltip_end(batch);
     ITEMS.with_borrow_mut(|i| i.capture_ranges = false);

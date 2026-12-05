@@ -9,6 +9,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
@@ -169,9 +170,32 @@ public final class ReferenceCapture {
         new Step("place", 450, game -> input(game, 20, ContainerInput.PICKUP)),
     };
 
+    // Escape goes through Screen.keyPressed -> onClose, which is where GUI Tween starts its close animation.
+    private static void escape(Minecraft game) {
+        if (game.gui.screen() != null) game.gui.screen().keyPressed(new KeyEvent(256, 0, 0));
+    }
+
+    // Window open/close timing; "interrupt" closes 150 ms into an opening.
+    private final Step[] window = {
+        new Step("", 1500, game -> {
+            for (String line : new String[] {"gamemode survival", "clear @s",
+                "item replace entity @s hotbar.0 with minecraft:oak_planks 20",
+                "item replace entity @s hotbar.1 with minecraft:chest 2"}) {
+                game.player.connection.sendCommand(line);
+            }
+        }),
+        new Step("", 800, game -> {}),
+        new Step("open", 800, game -> game.setScreenAndShow(new InventoryScreen(game.player))),
+        new Step("close", 800, ReferenceCapture::escape),
+        new Step("reopen", 150, game -> game.setScreenAndShow(new InventoryScreen(game.player))),
+        new Step("interrupt", 800, ReferenceCapture::escape),
+    };
+
     private void runSequence(Minecraft game, long now) {
         if (game.player == null) return;
-        Step[] steps = switch (SCENARIO) { case "hud" -> hud; case "motion" -> motion; default -> overlays; };
+        Step[] steps = switch (SCENARIO) {
+            case "hud" -> hud; case "motion" -> motion; case "window" -> window; default -> overlays;
+        };
         if (started == 0) {
             started = now;
             steps[0].action().accept(game);

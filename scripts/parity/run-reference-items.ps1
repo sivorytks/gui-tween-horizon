@@ -1,4 +1,5 @@
-param([string]$Name = 'java-items', [ValidateSet('items','hud','overlays','motion')][string]$Scenario = 'items',
+param([string]$Name = 'java-items', [ValidateSet('items','hud','overlays','motion','window')][string]$Scenario = 'items',
+    [int]$Width = 854, [int]$Height = 480, [int]$GuiScale = 0, [int]$MaxFps = 0,
     [string]$PrismRoot = (Join-Path $env:APPDATA 'PrismLauncher'))
 # Runs the cached Java reference and captures its framebuffer without taking desktop input.
 $ErrorActionPreference = 'Stop'
@@ -34,6 +35,8 @@ if ($Scenario -eq 'hud') {
 }
 Copy-Item -LiteralPath "$reference/saves/New World" -Destination "$isolated/saves/New World" -Recurse
 (Get-Content -LiteralPath "$reference/options.txt") -replace '^pauseOnLostFocus:.*$','pauseOnLostFocus:false' -replace '^renderDistance:.*$','renderDistance:3' -replace '^inactivityFpsLimit:.*$','inactivityFpsLimit:"minimized"' |
+    ForEach-Object { if ($GuiScale -gt 0) { $_ -replace '^guiScale:.*$',"guiScale:$GuiScale" } else { $_ } } |
+    ForEach-Object { if ($MaxFps -gt 0) { $_ -replace '^maxFps:.*$',"maxFps:$MaxFps" -replace '^enableVsync:.*$','enableVsync:false' } else { $_ } } |
     Set-Content -LiteralPath "$isolated/options.txt"
 @'
 modLoader="javafml"
@@ -57,7 +60,7 @@ $arguments = @(
     '-cp', $classpath, 'io.github.zekerzhayard.forgewrapper.installer.Main',
     '--username', 'TweenTest', '--uuid', '70b2bbd4b8c14317b1c69f40aa8b64e5',
     '--accessToken', '0', '--version', '26.3', '--gameDir', $isolated, '--assetsDir', "$PrismRoot/assets",
-    '--assetIndex', '34', '--versionType', 'release', '--width', '854', '--height', '480',
+    '--assetIndex', '34', '--versionType', 'release', '--width', "$Width", '--height', "$Height",
     '--fml.neoForgeVersion', '26.3.0.119', '--fml.mcVersion', '26.3', '--fml.neoFormVersion', '1',
     '--quickPlaySingleplayer', 'New World'
 )
@@ -71,6 +74,7 @@ try {
         'hud' { 'select','rewind','attack','use','release','xp','armor-up','armor-down','lack' }
         'overlays' { 'chat-open','chat-close','chat-message','boss-open','boss-hurt','boss-close' }
         'motion' { 'move','same','place' }
+        'window' { 'open','close','reopen','interrupt' }
         default { 'baseline','hover','pickup','drag','placed' }
     }
     foreach ($phase in $expected) {
