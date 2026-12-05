@@ -6,6 +6,8 @@
 
 **Unofficial Horizon port of GUI Tween** — a native Rust port of [GUI Tween](https://github.com/remarxk/GUI-Tween) (originally created for Minecraft Java Edition by **remarxk**) for **Horizon**.
 
+[![Support on DonationAlerts](https://img.shields.io/badge/Support-DonationAlerts-ff7b00)](https://www.donationalerts.com/r/sivorytks)
+
 > **Disclaimer:** This is an unofficial community port. It is not affiliated with, sponsored by, or endorsed by **remarxk** or the **Horizon** team.
 
 ## Target Compatibility
@@ -24,7 +26,9 @@
 - **Chat & Boss Bar overlays**: Chat input open/close animations, incoming chat message slide-in (yields to Smooth Scrolling), and boss bar show, hide, and damage shake.
 - **Configuration**: Open `Options -> Mods -> GUI Tween -> Config` for the Quick view, or use `Settings view` to select a category or see all controls. Includes 31 easing curves, all 3.4.2 numeric parameters, `Style` presets (`Default` / `Simple` / `Complete`), `Reset all settings`, and `Debug overlay`. The last row links to DonationAlerts.
 
-## Closed Beta Testing
+## Downloads
+
+Download the `.hmod` for your exact Horizon nightly from [GitHub Releases](https://github.com/sivorytks/gui-tween-horizon/releases). Beta.2 is the current testing release. Selected alpha builds and Beta.1 are available as historical milestones.
 
 See [docs/CLOSED_BETA_TESTING.md](docs/CLOSED_BETA_TESTING.md) for installation instructions, package checksums, known limitations, and bug-reporting guidelines.
 
@@ -39,7 +43,7 @@ See [docs/CLOSED_BETA_TESTING.md](docs/CLOSED_BETA_TESTING.md) for installation 
 ## Credits & License
 
 - **Original Java mod**: **GUI Tween** by **remarxk** (`Copyright (c) 2024 GUITween`), https://github.com/remarxk/GUI-Tween — **MIT License**.
-- **Native Rust port**: Independently implemented in Rust for Horizon by GUI Tween Horizon Port Contributors — **MIT License**.
+- **Native Rust port**: All development work on this port was carried out by AI coding agents **Codex**, **Claude Code**, and **Antigravity** — **MIT License**.
 - **Icon (`icon.png`)**: 256×256 Horizon-purple variant derived from the MIT-licensed upstream icon (`common/src/main/resources/assets/guitween/icon.png`).
 
 See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for full license terms and attribution.

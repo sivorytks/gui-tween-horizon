@@ -1,8 +1,8 @@
-# GUI Tween for Horizon — Closed Beta Testing Guide (`0.1.0-beta.2`)
+# GUI Tween for Horizon — Beta Testing Guide (`0.1.0-beta.2`)
 
 Thank you for helping test **GUI Tween for Horizon `0.1.0-beta.2`**, an **unofficial native Rust port** of [GUI Tween](https://github.com/remarxk/GUI-Tween) (originally by **remarxk**) for Horizon.
 
-> This is a closed beta build for testing only. Please do not redistribute the `.hmod` package publicly. This project is not affiliated with or endorsed by remarxk or the Horizon team.
+> This is a public beta build for testing. This project is not affiliated with or endorsed by remarxk or the Horizon team.
 
 ---
 
@@ -12,8 +12,8 @@ Native Horizon mods are pinned to an exact Horizon build and mixin ABI. Choose t
 
 | Horizon Nightly | Exact commit | Package |
 | --- | --- | --- |
-| 2026-11-18 | `0b14f8acfd97fa2c750e42795249dcc981178ca4` | `beta2-pin.hmod` |
-| 2026-11-22 | `f1bb66f353cf67f2aa4665293fc75c8d91186fc7` | `beta2-f1bb.hmod` |
+| 2026-11-18 | `0b14f8acfd97fa2c750e42795249dcc981178ca4` | `gui-tween-0.1.0-beta.2-horizon-0b14f8a.hmod` |
+| 2026-11-22 | `f1bb66f353cf67f2aa4665293fc75c8d91186fc7` | `gui-tween-0.1.0-beta.2-horizon-f1bb66f.hmod` |
 
 - **Mixins ABI**: `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`
 - **Minecraft version**: `26.3`
@@ -23,14 +23,14 @@ Attempting to build or load this package on a different Horizon Nightly commit w
 
 ## 2. Package & Verification
 
-- **SHA-256 for `beta2-pin.hmod`**: `C942D3272319F40A9AA05BD572487902587CFC7E0880AEF57468FF511AD34052`
-- **SHA-256 for `beta2-f1bb.hmod`**: `754F2ABF0473951434AE6440CDDA5078B7ED4CFCC42A694420A4C4B9AA16FCD8`
+- **SHA-256 for the 2026-11-18 package**: `C942D3272319F40A9AA05BD572487902587CFC7E0880AEF57468FF511AD34052`
+- **SHA-256 for the 2026-11-22 package**: `754F2ABF0473951434AE6440CDDA5078B7ED4CFCC42A694420A4C4B9AA16FCD8`
 - **Packaged icon**: `icon.png` (`256×256` lossless PNG, `6 023` bytes, SHA-256 `0B65F6CC549DF6848D8BC6BE409091C653EB8C3F35FB3EA0BA9E80829C1A2964`), validated by Horizon Launcher (`horizon-mod-package`) and rendered in both the in-game Mods list and details card.
 
 To verify the checksum on Windows (PowerShell):
 
 ```powershell
-Get-FileHash .\beta2-pin.hmod -Algorithm SHA256
+Get-FileHash .\gui-tween-0.1.0-beta.2-horizon-0b14f8a.hmod -Algorithm SHA256
 ```
 
 ## 3. Installation Instructions

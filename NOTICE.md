@@ -10,6 +10,6 @@ It is an independent community port and is **not affiliated with, sponsored by, 
 - **License**: MIT License — the full upstream license text and copyright notice are preserved unchanged in [LICENSE](LICENSE).
 
 ## Native Rust Port & Assets
-- **Port authorship**: GUI Tween Horizon Port Contributors (independent Rust implementation for the Horizon native mod SDK, licensed under the MIT License).
+- **Port authorship**: All development work on this independent Rust port was carried out by AI coding agents Codex, Claude Code, and Antigravity. The port is distributed under the MIT License.
 - **Source & sprites**: The Rust codebase contains no copied Java source files or Minecraft UI sprites from upstream.
 - **Mod icon (`icon.png`)**: A 256×256 PNG Horizon-purple color variant derived from the MIT-licensed upstream icon (`common/src/main/resources/assets/guitween/icon.png` in https://github.com/remarxk/GUI-Tween), redistributed under the terms of the MIT License with attribution to `remarxk` / `Copyright (c) 2024 GUITween`.
