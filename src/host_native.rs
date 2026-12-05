@@ -114,6 +114,7 @@ pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
         let _ = animate_key(h, game);
         h.frame = h.cache.map(|f| (f, batch.vertices.len()));
     });
+    ITEMS.with_borrow_mut(|i| i.item_ranges.clear());
 }
 
 pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
@@ -123,10 +124,13 @@ pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
         return;
     };
     let (w, hgt) = (batch.width, batch.height);
+    let items = ITEMS.with_borrow_mut(|i| std::mem::take(&mut i.item_ranges));
+    let in_item = |idx: usize| items.iter().any(|&(a, b)| idx >= a && idx < b);
     let Some(vertices) = batch.vertices.get_mut(start..) else {
         return;
     };
-    for quad in vertices.chunks_mut(6) {
+    for (qi, quad) in vertices.chunks_mut(6).enumerate() {
+        let first = start + qi * 6;
         let (mut min_x, mut min_y, mut max_x, mut max_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for v in quad.iter() {
             min_x = min_x.min(v.pos[0]);
@@ -141,9 +145,14 @@ pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
         } else {
             (frame.dx, frame.dy, frame.alpha)
         };
+        // Upstream fades items and text only (`pushAlpha`); panel sprites and fills stay opaque.
+        let fades = backdrop || in_item(first);
         for v in quad.iter_mut() {
             v.pos[0] += dx;
             v.pos[1] += dy;
+            if !fades && v.text != 1 {
+                continue;
+            }
             let a = ((v.color >> 24) & 0xff) as f32 * k;
             v.color = (v.color & 0x00ff_ffff) | ((a as u32) << 24);
         }
@@ -240,6 +249,9 @@ struct Items {
     click_start: Option<f64>,
     outputs: HashMap<usize, (ItemStack, Tween, bool)>,
     slot_start: Option<(usize, usize, f32, f32)>,
+    /// Vertex ranges of item models drawn this frame: the window fade applies to items and text only (upstream `pushAlpha`).
+    item_start: Option<usize>,
+    item_ranges: Vec<(usize, usize)>,
 }
 
 thread_local! { static ITEMS: RefCell<Items> = RefCell::new(Items::default()); }
@@ -391,6 +403,8 @@ fn flush_where(batch: &mut HudBatch, armed_only: bool) {
 
 pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
     flush_pending(batch);
+    let model_start = batch.vertices.len();
+    ITEMS.with_borrow_mut(|i| i.item_start = Some(model_start));
     ITEMS.with_borrow_mut(|i| i.pending.iter_mut().for_each(|p| p.armed = true));
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
@@ -483,6 +497,11 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
 /// is repeated for them when the next draw begins.
 pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
     let end = batch.vertices.len();
+    ITEMS.with_borrow_mut(|i| {
+        if let Some(s) = i.item_start.take() {
+            i.item_ranges.push((s, end));
+        }
+    });
     let Some(p) = ITEMS.with_borrow_mut(|i| i.cur.take()) else {
         return;
     };

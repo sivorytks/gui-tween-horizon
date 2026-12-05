@@ -5,7 +5,9 @@ $ErrorActionPreference = 'Stop'
 if ($Candidate -notmatch '^[a-z0-9-]+$') { throw 'Use a simple lowercase candidate name.' }
 $project = Split-Path $PSScriptRoot -Parent
 $neighbour = 'C:\Users\admin\Desktop\smooth scrolling port'
-$launcher = "$neighbour\references\horizon\launcher-0.2.78\horizon-launcher.exe"
+$launcher = @("$neighbour\references\horizon\launcher-0.2.78\horizon-launcher.exe", "$env:LOCALAPPDATA\Programs\Horizon Launcher\horizon-launcher.exe") |
+    Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (!$launcher) { throw 'No Horizon launcher found.' }
 $sdkMirror = "$neighbour\smooth-scrolling-port\target\launcher-test\sdk-mirror"
 $home_ = Join-Path $project 'target\launcher-home'
 $stage = Join-Path $project "target\builds\$Candidate"
@@ -33,7 +35,7 @@ if (!$Resume) {
 }
 $env:HORIZON_LAUNCHER_HOME = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($home_).ShortPath
 $env:HORIZON_HOME = Join-Path $stage 'game-home'
-$env:HORIZON_SDK_BASE = $sdkMirror
+if (Test-Path -LiteralPath $sdkMirror) { $env:HORIZON_SDK_BASE = $sdkMirror } else { Remove-Item Env:HORIZON_SDK_BASE -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Path $env:HORIZON_HOME -Force | Out-Null
 $ErrorActionPreference = 'Continue'
 & $launcher native-build "$stage\packages" --version nightly-2026-11-18-0b14f8a 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath "$stage\launcher.log"
