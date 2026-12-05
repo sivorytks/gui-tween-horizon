@@ -140,6 +140,7 @@ public final class ReferenceCapture {
         command("chat-message", 700, "tellraw @s {\"text\":\"GUI Tween reference message\"}"),
         new Step("boss-open", 800, game -> {
             game.player.connection.sendCommand("bossbar add guitween:reference Reference");
+            game.player.connection.sendCommand("bossbar set guitween:reference value 100");
             game.player.connection.sendCommand("bossbar set guitween:reference players @s");
         }),
         command("boss-hurt", 800, "bossbar set guitween:reference value 20"),

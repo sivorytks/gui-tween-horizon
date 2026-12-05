@@ -59,3 +59,17 @@ This comparison covers the effect phases and steady poses. Game timing, capture 
 ## Remaining visual comparisons
 
 Same-item shake and quick-craft are outside this candidate's implemented coverage.
+
+## Alpha.4 chat and boss bars
+
+Java GUI Tween 3.4.2 ran with `scripts/parity/run-reference-items.ps1 -Scenario overlays -Name alpha4-java`. The Horizon candidate `alpha4-a` ran with seed 574. The corresponding runs are `target/java-ref/alpha4-java/frames`, `target/runs/alpha4-a-overlays/visual` and `target/runs/alpha4-a-focused/visual`. Widths below are GUI pixels, with the Java framebuffer measurements divided by its GUI scale of two.
+
+| Effect | Java | Horizon |
+| --- | --- | --- |
+| Chat panel | The input panel enters from below the bottom edge and reverses on Escape | Same direction and settled panel. Escape preserves the normal draft behavior, and Enter sends exactly one message while the saved visual panel closes |
+| New message | The message emerges from the left with partial brightness and settles at the right edge near x = 155.5 | The identical message passes x = 97 in an early visible frame, then settles at x = 155. Peak glyph channel value rises from 146 through 203 and 249 to 255 |
+| Boss appearance | Sampled widths 8, 33, 67, 101, 130, 157, 175, 182 | Sampled widths 10, 32, 64, 96, 132, 156, 174, 182 |
+| Boss removal | Sampled widths 182, 171, 140, 98, 49, 9, 0 | Sampled widths 182, 160, 110, 52, 16, 0 |
+| Boss hurt | Progress falls from full to 20%; the sprite shifts by about a GUI pixel while the title holds its position | Same fill change and one-pixel shift in the captured frames; the title remains centred |
+
+Commands passed through the local server. Their arrival and screenshot timing varied between the clients. The samples compare motion, visible extent and final layout. Exact per-frame timing remains unresolved.

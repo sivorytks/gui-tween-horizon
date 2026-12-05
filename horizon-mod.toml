@@ -1,6 +1,6 @@
 id = "gui_tween"
 name = "GUI Tween"
-version = "0.1.0-alpha.3"
+version = "0.1.0-alpha.4"
 api = "0.2"
 side = "client"
 capabilities = ["registries"]
@@ -191,4 +191,83 @@ kind = "HEAD"
 helper = "src/mixins/hud_health.rs"
 bindings = [
     { name = "inputs", ty = "&mod_api::client::hud_layout::HealthInputs", value = "inputs" },
+]
+
+[[native.module]]
+id = "overlay_host"
+file = "crates/horizon-client/src/game/interface/options.rs"
+name = "gui_tween_overlay"
+source = "src/overlay_native.rs"
+
+[[native.mixin]]
+id = "chat_panel_begin"
+target = "horizon_client::game::chat::Game<'_>::draw_chat_screen"
+kind = "BEFORE_CALL"
+selector = "horizon_client::screen_draw::paint"
+ordinal = 0
+require = 2
+helper = "src/mixins/chat_panel_begin.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "batch", ty = "&HudBatch", value = "&*batch" },
+]
+
+[[native.mixin]]
+id = "chat_panel_end"
+target = "horizon_client::game::chat::Game<'_>::draw_chat_screen"
+kind = "AFTER_CALL"
+selector = "horizon_client::screen_draw::paint"
+result = "Option<usize>"
+ordinal = 0
+require = 2
+helper = "src/mixins/chat_panel_end.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "chat_close_visual"
+target = "horizon_client::game::chat::Game<'_>::close_chat"
+kind = "HEAD"
+helper = "src/mixins/chat_close_visual.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "reason", ty = "ChatExit", value = "reason" },
+]
+
+[[native.mixin]]
+id = "chat_message_begin"
+target = "horizon_client::game::chat::Game<'_>::draw_chat"
+kind = "BEFORE_CALL"
+selector = "self.ui.chat.draw_at"
+ordinal = 0
+require = 1
+helper = "src/mixins/chat_message_begin.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "batch", ty = "&HudBatch", value = "&*batch" },
+    { name = "offset", ty = "[f32; 2]", value = "$local:offset:0" },
+]
+
+[[native.mixin]]
+id = "chat_message_end"
+target = "horizon_client::game::chat::Game<'_>::draw_chat"
+kind = "RETURN"
+helper = "src/mixins/chat_message_end.rs"
+bindings = [
+    { name = "_original", ty = "()", value = "$value" },
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "boss_draw_tween"
+target = "horizon_client::game::dragon::Game<'_>::draw_boss_bars"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/boss_draw_tween.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
 ]

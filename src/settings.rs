@@ -46,6 +46,52 @@ pub struct Settings {
     pub hud_lack: bool,
     pub hud_experience: bool,
     pub hud_armor: bool,
+    pub overlay: OverlaySettings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverlaySettings {
+    pub chat_open: bool,
+    pub chat_close: bool,
+    pub chat_message: bool,
+    pub chat_move: f32,
+    pub chat_fade: f32,
+    pub chat_close_speed: f32,
+    pub message_move: f32,
+    pub message_fade: f32,
+    pub boss_show: bool,
+    pub boss_hide: bool,
+    pub boss_shake: bool,
+    pub boss_show_move: f32,
+    pub boss_show_fade: f32,
+    pub boss_hide_move: f32,
+    pub boss_hide_fade: f32,
+    pub boss_shake_duration: f32,
+    pub boss_shake_strength: f32,
+}
+
+impl Default for OverlaySettings {
+    fn default() -> Self {
+        Self {
+            chat_open: true,
+            chat_close: true,
+            chat_message: true,
+            chat_move: 4.0,
+            chat_fade: 6.0,
+            chat_close_speed: 1.2,
+            message_move: 4.0,
+            message_fade: 6.0,
+            boss_show: true,
+            boss_hide: true,
+            boss_shake: true,
+            boss_show_move: 10.0,
+            boss_show_fade: 10.0,
+            boss_hide_move: 6.0,
+            boss_hide_fade: 6.0,
+            boss_shake_duration: 4.0,
+            boss_shake_strength: 1.5,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -91,6 +137,7 @@ impl Default for Settings {
             hud_lack: true,
             hud_experience: true,
             hud_armor: true,
+            overlay: OverlaySettings::default(),
         }
     }
 }

@@ -51,4 +51,11 @@
 - Java item capture runs from `scripts/parity/run-reference-items.ps1` against GUI Tween 3.4.2 in an isolated game directory. Existing profiles, packages and SDK are reused as inputs.
 - `alpha3-final` built as `native-0b14f8a-bd6e1955d0a7`. Added the opt-in zoom rewind with independent slot state, preserving the Java default (off).
 - Compared the HUD frame sequences with Java GUI Tween 3.4.2 (including opt-in zoom rewind). Tested the Smooth Scrolling static selector in `alpha3-rewind`, using settings only in its isolated test game directory. Captures and limits in `VISUAL_COMPARISON.md`.
-- Removed repeated environment lookups per inventory slot and skipped item-fade bookkeeping outside the window transition. A/B benchmarking and client sampling in progress.
+- Removed repeated environment lookups per inventory slot and skipped item-fade bookkeeping outside the window transition. Finished the A/B benchmark and collected three fixed-seed Horizon render profiles. See `BENCHMARKS.md`.
+
+## 2026-12-05 alpha.4 development candidate
+
+- `alpha4-a` built as `native-0b14f8a-a0ee1b3ce1ef`. Added the chat panel open and close transitions, new-message motion, boss bar appearance/removal and damage shake. Each effect has Horizon settings.
+- In-game checks cover Escape and Enter closing the chat, exactly one submitted message, and the command boss bar's appearance, falling progress and removal. Captures in `target/runs/alpha4-a-overlays/visual` and `target/runs/alpha4-a-focused/visual`. Java reference captures in `target/java-ref/alpha4-java/frames`.
+- Chat closure draws the saved panel for the reverse transition after normal input and draft handling. Boss bar removal retains a visual snapshot while the underlying event disappears immediately.
+- Compared the chat and boss bar frame sequences with Java. Also checked inventory opening, hover, tooltip and carried-item rendering on the build with the rendering fast paths.

@@ -42,6 +42,23 @@ impl mod_api::Hooks for GuiTween {
             mod_api::SettingSpec::toggle("hud_lack", "Hotbar / Empty hand shake", d.hud_lack),
             mod_api::SettingSpec::toggle("hud_experience", "HUD / Experience level", d.hud_experience),
             mod_api::SettingSpec::toggle("hud_armor", "HUD / Armor change", d.hud_armor),
+            mod_api::SettingSpec::toggle("chat_open", "Chat / Opening animation", d.overlay.chat_open),
+            mod_api::SettingSpec::toggle("chat_close", "Chat / Closing animation", d.overlay.chat_close),
+            mod_api::SettingSpec::toggle("chat_message", "Chat / Animate new messages", d.overlay.chat_message),
+            mod_api::SettingSpec::range("chat_move", "Chat / Panel movement (ticks)", 0.0, 40.0, 0.5, d.overlay.chat_move as f64),
+            mod_api::SettingSpec::range("chat_fade", "Chat / Panel fade (ticks)", 0.0, 40.0, 0.5, d.overlay.chat_fade as f64),
+            mod_api::SettingSpec::range("chat_close_speed", "Chat / Closing speed", 0.0, 5.0, 0.1, d.overlay.chat_close_speed as f64),
+            mod_api::SettingSpec::range("message_move", "Chat / Message movement (ticks)", 0.0, 40.0, 0.5, d.overlay.message_move as f64),
+            mod_api::SettingSpec::range("message_fade", "Chat / Message fade (ticks)", 0.0, 40.0, 0.5, d.overlay.message_fade as f64),
+            mod_api::SettingSpec::toggle("boss_show", "Boss bars / Appear", d.overlay.boss_show),
+            mod_api::SettingSpec::toggle("boss_hide", "Boss bars / Disappear", d.overlay.boss_hide),
+            mod_api::SettingSpec::toggle("boss_shake", "Boss bars / Damage shake", d.overlay.boss_shake),
+            mod_api::SettingSpec::range("boss_show_move", "Boss bars / Show movement (ticks)", 0.0, 40.0, 0.5, d.overlay.boss_show_move as f64),
+            mod_api::SettingSpec::range("boss_show_fade", "Boss bars / Show title fade (ticks)", 0.0, 40.0, 0.5, d.overlay.boss_show_fade as f64),
+            mod_api::SettingSpec::range("boss_hide_move", "Boss bars / Hide movement (ticks)", 0.0, 40.0, 0.5, d.overlay.boss_hide_move as f64),
+            mod_api::SettingSpec::range("boss_hide_fade", "Boss bars / Hide title fade (ticks)", 0.0, 40.0, 0.5, d.overlay.boss_hide_fade as f64),
+            mod_api::SettingSpec::range("boss_shake_duration", "Boss bars / Shake duration (ticks)", 0.0, 40.0, 0.5, d.overlay.boss_shake_duration as f64),
+            mod_api::SettingSpec::range("boss_shake_strength", "Boss bars / Shake strength (px)", 0.0, 20.0, 0.1, d.overlay.boss_shake_strength as f64),
         ];
         for spec in specs {
             registrar.register_setting(spec).expect("invalid GUI Tween setting declaration");

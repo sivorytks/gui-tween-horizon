@@ -72,6 +72,23 @@ fn load(game: &Game<'_>) {
     flag("hud_lack", &mut s.hud_lack);
     flag("hud_experience", &mut s.hud_experience);
     flag("hud_armor", &mut s.hud_armor);
+    flag("chat_open", &mut s.overlay.chat_open);
+    flag("chat_close", &mut s.overlay.chat_close);
+    flag("chat_message", &mut s.overlay.chat_message);
+    num("chat_move", &mut s.overlay.chat_move);
+    num("chat_fade", &mut s.overlay.chat_fade);
+    num("chat_close_speed", &mut s.overlay.chat_close_speed);
+    num("message_move", &mut s.overlay.message_move);
+    num("message_fade", &mut s.overlay.message_fade);
+    flag("boss_show", &mut s.overlay.boss_show);
+    flag("boss_hide", &mut s.overlay.boss_hide);
+    flag("boss_shake", &mut s.overlay.boss_shake);
+    num("boss_show_move", &mut s.overlay.boss_show_move);
+    num("boss_show_fade", &mut s.overlay.boss_show_fade);
+    num("boss_hide_move", &mut s.overlay.boss_hide_move);
+    num("boss_hide_fade", &mut s.overlay.boss_hide_fade);
+    num("boss_shake_duration", &mut s.overlay.boss_shake_duration);
+    num("boss_shake_strength", &mut s.overlay.boss_shake_strength);
     // Development knob: slow every animation down (used for frame-by-frame inspection).
     if let Some(k) = std::env::var("GUI_TWEEN_TIME_SCALE")
         .ok()

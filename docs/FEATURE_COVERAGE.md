@@ -17,9 +17,9 @@ Source: upstream README at the pinned commit. Horizon maps every container (ches
 | Hotbar | Selected item zoom and name, attack and item use, empty hand | visually compared with Java, including opt-in zoom rewind |
 | Hotbar | Selector movement and wheel wrap | implemented; tested in the combined build with Smooth Scrolling owning selector movement |
 | HUD | Experience number and armor | visually compared with Java, including armor removal to zero |
-| Chat | Open/close, new message slide-in | not started |
-| Boss bar | Appear, disappear, hurt shake | not started |
+| Chat | Open/close, new message slide-in | visually compared with Java; Escape and Enter verified in Horizon, and closure uses the last rendered input panel with the normal send path |
+| Boss bar | Appear, disappear, hurt shake | visually compared across Java and Horizon frame sequences |
 | Easing | 31 easing types (Linear + 10 families x 3) | parity verified against upstream Java (31 x 201 samples) |
 | Data | `window_slots` JSON | not started |
-| Config | Horizon settings entries (toggles, offsets, durations, scale) | implemented, in-game UI not opened/verified |
+| Config | Horizon setting toggles, offsets, durations, scale, chat close speed and boss shake strength | registered in native builds; settings used through isolated fixtures |
 | Compat | Smooth Scrolling 0.1.0-rc.3 | combined alpha.3 builds tested with static and moving selectors, wheel wrap in both directions and number selection |
