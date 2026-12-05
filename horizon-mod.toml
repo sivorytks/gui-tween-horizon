@@ -57,15 +57,68 @@ bindings = [
     { name = "key", ty = "&str", value = "key" },
 ]
 
+[[native.module]]
+id = "config_screen"
+file = "crates/horizon-client/src/game/interface/options.rs"
+name = "gui_tween_config"
+source = "src/config_screen_native.rs"
+
 [[native.mixin]]
-id = "settings_view"
-target = "horizon_client::game::native_hooks::Game<'_>::native_settings_refresh"
-kind = "RETURN"
-helper = "src/mixins/settings_view.rs"
+id = "config_draw"
+target = "horizon_client::game::options::Game<'_>::draw_options"
+kind = "BEFORE_CALL"
+selector = "self.ui.options.draw_contents"
+require = 1
+ordinal = 0
+cancellable = true
+helper = "src/mixins/config_draw.rs"
 bindings = [
-    { name = "_original", ty = "()", value = "$value" },
     { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
-    { name = "index", ty = "usize", value = "i" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+]
+
+[[native.mixin]]
+id = "config_mouse"
+target = "horizon_client::game::options::Game<'_>::options_mouse"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/config_mouse.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "pressed", ty = "bool", value = "pressed" },
+    { name = "right", ty = "bool", value = "right" },
+]
+
+[[native.mixin]]
+id = "config_drag"
+target = "horizon_client::game::options::Game<'_>::options_drag"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/config_drag.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+]
+
+[[native.mixin]]
+id = "config_key"
+target = "horizon_client::game::options::Game<'_>::options_key"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/config_key.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "key", ty = "KeyCode", value = "key" },
+]
+
+[[native.mixin]]
+id = "config_scroll"
+target = "horizon_client::game::options::Game<'_>::options_scroll"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/config_scroll.rs"
+bindings = [
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
+    { name = "amount", ty = "f32", value = "amount" },
 ]
 
 [[native.mixin]]

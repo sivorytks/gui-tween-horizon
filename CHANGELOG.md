@@ -2,8 +2,8 @@
 
 ## 0.1.0-beta.2 (closed beta)
 
-- Added a Settings view selector with a compact Quick view and dedicated views for windows, items, hotbar and HUD, chat, and boss bars. All displays the full list.
-- Added a DonationAlerts link at the bottom of the settings list. Horizon asks for confirmation before opening it.
+- Redesigned the in-game settings screen (`Options -> Mods -> GUI Tween -> Config`) as a custom categorized screen with purple-accented section headers, sliders, toggles, 31-curve easing cyclers, per-row `Reset` buttons, hover tooltips, header icon, and `Exit without saving` / `Save and exit` footer. Removed the temporary `Settings view` filter.
+- Added a DonationAlerts support card at the bottom of the settings screen (`https://www.donationalerts.com/r/sivorytks`) using Horizon's link confirmation prompt.
 - Added a separate native package for Horizon Nightly 2026-11-22 (`f1bb66f`) alongside the 2026-11-18 (`0b14f8a`) package.
 - Added a repeatable in-game smoke test for window, item, HUD, chat, and boss-bar effects, with checks for inventory and chat state.
 

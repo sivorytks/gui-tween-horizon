@@ -24,7 +24,7 @@
 - **Container item animations**: Hover scale, tooltip text fade, carried item click pulse, spring-physics drag sway, output slot bounce (`create` and `add` variants), same-item shake, quick-craft pulse, shift-click / number-key swap / double-click `PICKUP_ALL` item flights with destination fake-item protection, arrival punch, and place pulse.
 - **Hotbar & HUD animations**: Selected item zoom (with optional rewind), item name entrance, attack swing rotation, item use pulse, smooth hotbar selector glide (yields automatically to Smooth Scrolling), empty-slot shake, experience level pop, and armor equip/remove feedback.
 - **Chat & Boss Bar overlays**: Chat input open/close animations, incoming chat message slide-in (yields to Smooth Scrolling), and boss bar show, hide, and damage shake.
-- **Configuration**: Open `Options -> Mods -> GUI Tween -> Config` for the Quick view, or use `Settings view` to select a category or see all controls. Includes 31 easing curves, all 3.4.2 numeric parameters, `Style` presets (`Default` / `Simple` / `Complete`), `Reset all settings`, and `Debug overlay`. The last row links to DonationAlerts.
+- **Configuration**: Open `Options -> Mods -> GUI Tween -> Config` for the custom categorized settings screen (8 purple-accented categories: General, Window, Items, Container Motion, Hotbar, HUD, Chat, and Boss Bar). Includes sliders, toggles, 31 easing curves, per-row `Reset` buttons, `Style` presets (`Default` / `Simple` / `Complete`), `Reset all settings`, hover tooltips, `Exit without saving` / `Save and exit`, and a DonationAlerts support card at the bottom.
 
 ## Downloads
 

@@ -1,5 +1,13 @@
 # Progress
 
+## 0.1.0-beta.2 — Custom settings screen redesign (MIT clean-room)
+
+- Replaced the temporary `Settings view` filter with a dedicated custom Horizon settings screen (`src/config_schema.rs`, `src/config_screen_native.rs`, `src/mixins/config_*.rs`) implemented independently under MIT to match the layout and visual polish of Smooth Scrolling `0.1.0`.
+- Screen features: 18x18 header icon + title, 8 purple-accented category headers (`General`, `Window`, `Items`, `Container Motion`, `Hotbar`, `HUD`, `Chat`, `Boss Bar`), sliders, toggles, 31-curve easing cyclers, per-row `Reset` buttons, hover tooltips, `Style` presets, `Reset all settings`, `Exit without saving` / `Save and exit` draft footer, and a DonationAlerts support card (`https://www.donationalerts.com/r/sivorytks`) using Horizon's link confirmation prompt.
+- Rebuilt both Nightly packages (`beta2-ui-pin` for `0b14f8a`, `beta2-ui-f1bb` for `f1bb66f`) plus combined compatibility build `beta2-ui-smooth` with Smooth Scrolling `0.1.0`.
+- Verified in-game: side-by-side visual match with Smooth Scrolling `0.1.0`, `Style` preset switching + per-row `Reset` activation, tooltips, `Exit without saving` discard, `Save and exit` disk persistence (all 112 keys in `.horizon-mod-data/gui_tween/`), DonationAlerts confirmation modal, Smooth Scrolling `0.1.0` settings screen coexistence in the same session, and full 19-frame `scripts/test-beta.ps1` smoke pass on `beta2-ui-f1bb`.
+- Rust checks: 44/44 unit tests and `cargo clippy --all-targets -- -D warnings` pass.
+
 ## 0.1.0-beta.2 — Settings and regression verification
 
 - Added seven settings views: Quick, Window, Items, Hotbar & HUD, Chat, Boss bars, and All. The view selector preserves effect settings. The DonationAlerts row opens Horizon's external-link confirmation.

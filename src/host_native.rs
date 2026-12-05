@@ -361,47 +361,12 @@ fn refresh_settings_ui(game: &mut Game<'_>) {
     }
 }
 
-pub fn filter_settings_view(game: &mut Game<'_>, index: usize) {
-    if !game.settings.mods.installed.get(index).is_some_and(|row| row.id == MOD_ID) {
-        return;
-    }
-    let view = game.stored_setting(MOD_ID, "settings_view")
-        .and_then(|raw| raw.parse::<u8>().ok()).unwrap_or(0);
-    let Some(page) = game.settings.mods.installed[index].native.as_mut() else { return };
-    page.settings.retain(|setting| {
-        let key = setting.key.as_str();
-        let label = &setting.label;
-        if matches!(key, "enable" | "style" | "reset_defaults" | "settings_view" | "donation_link") {
-            return true;
-        }
-        let section = |prefix: &str| label.starts_with(prefix);
-        match view {
-            1 => section("[Window]") || key == "debug_window",
-            2 => section("[Items]") || section("[Motion]"),
-            3 => section("[Hotbar]") || section("[HUD]"),
-            4 => section("[Chat]"),
-            5 => section("[Boss]"),
-            6 => true,
-            _ => matches!(key, "window_open" | "window_close" | "tooltip" | "hover"
-                | "drag" | "hud_zoom" | "hud_selector" | "chat_open" | "chat_message" | "boss_show"),
-        }
-    });
+pub fn reload_settings(game: &Game<'_>) {
+    load(game);
 }
 
 pub fn settings_changed(game: &mut Game<'_>, owner: &str, key: &str) {
     if owner != MOD_ID {
-        return;
-    }
-    if key == "settings_view" {
-        refresh_settings_ui(game);
-        return;
-    }
-    if key == "donation_link" {
-        if game.stored_setting(MOD_ID, key).as_deref() == Some("true") {
-            game.store_setting(MOD_ID, key, "false");
-            refresh_settings_ui(game);
-            game.confirm_untrusted_link(gui_tween_core::DONATION_URL, Screen::Options);
-        }
         return;
     }
     if key == "style" {

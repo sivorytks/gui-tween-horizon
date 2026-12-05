@@ -23,8 +23,8 @@ Attempting to build or load this package on a different Horizon Nightly commit w
 
 ## 2. Package & Verification
 
-- **SHA-256 for the 2026-11-18 package**: `C942D3272319F40A9AA05BD572487902587CFC7E0880AEF57468FF511AD34052`
-- **SHA-256 for the 2026-11-22 package**: `754F2ABF0473951434AE6440CDDA5078B7ED4CFCC42A694420A4C4B9AA16FCD8`
+- **SHA-256 for the 2026-11-18 package**: `846A39D094549BAA481E42AE5757C66D1AE3BE9B047A37AB841720BD08E39A67`
+- **SHA-256 for the 2026-11-22 package**: `E8FC0E0556F2FCC6D749BB2FDDD458382C14F71BF852035D83F8204193B75E76`
 - **Packaged icon**: `icon.png` (`256×256` lossless PNG, `6 023` bytes, SHA-256 `0B65F6CC549DF6848D8BC6BE409091C653EB8C3F35FB3EA0BA9E80829C1A2964`), validated by Horizon Launcher (`horizon-mod-package`) and rendered in both the in-game Mods list and details card.
 
 To verify the checksum on Windows (PowerShell):
@@ -45,12 +45,13 @@ We recommend testing in a **fresh/separate game profile or instance** first.
    - Select **GUI Tween** and click **Config** to inspect or change settings.
 
 ### Settings Tips
-- The Quick view shows common toggles. Use **Settings view** to switch to Window, Items, Hotbar & HUD, Chat, Boss bars, or All. Changing views keeps your settings.
+- Settings are organized into 8 purple-accented categories (`General`, `Window`, `Items`, `Container Motion`, `Hotbar`, `HUD`, `Chat`, and `Boss Bar`) inside a single scrollable screen with per-row `Reset` buttons.
 - Hover over any row to see its tooltip and default value from GUI Tween 3.4.2.
-- **`[General] Style preset`** switches immediately between `Default`, `Simple`, and `Complete` (`Complete` turns on the Ghost window close animation).
-- **`[General] Reset all settings`** immediately restores every setting to GUI Tween 3.4.2 defaults both on disk (`.horizon-mod-data/gui_tween/`) and in the live UI.
-- **`[General] Debug overlay`** displays the container screen ID and red slot numbers over open inventories (helpful when reporting container bugs).
-- **Support on DonationAlerts** sits at the end of the list and opens Horizon's confirmation prompt.
+- **`Style preset`** switches immediately in the draft between `Default`, `Simple`, and `Complete` (`Complete` turns on the Ghost window close animation).
+- **`Reset all settings`** restores every setting in the draft to GUI Tween 3.4.2 defaults.
+- **`Debug overlay`** displays the container screen ID and red slot numbers over open inventories (helpful when reporting container bugs).
+- Changes are held in a draft until you click **`Save and exit`** (or discarded on **`Exit without saving`** / `Esc`).
+- The **DonationAlerts** support card sits at the bottom of the list and opens Horizon's confirmation prompt before opening the link.
 
 ## 4. Known Limitations
 

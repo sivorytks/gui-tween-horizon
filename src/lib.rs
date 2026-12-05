@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod config_schema;
 pub mod drag;
 pub mod ease;
 pub mod hotbar;
