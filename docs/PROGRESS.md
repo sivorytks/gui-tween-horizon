@@ -25,3 +25,11 @@
   - `smoothswapping-0.9.11-26.3-neoforge.jar` 67647 B, sha1 b697fb7d56ef712bfaac01ac5cfbf8cd4aa2fba8
 - Smooth Swapping exists only for Java; there is no Horizon build, so Horizon-side compatibility cannot be tested. It is used as a Java reference only.
 - Station output slot ids in Horizon (measured with GUI_TWEEN_LOG_SLOTS): 200 crafting result, 300-302 furnace family (302 output), 600+ station inputs, 650 station result.
+
+## 2026-12-05 alpha.2 candidate `alpha2-n`
+- Frame comparison with Java GUI Tween 3.4.2 done for open/close/output (docs/VISUAL_COMPARISON.md); fixed window fade scope.
+- Neighbour project lost `references/horizon/launcher-0.2.78` and its sdk-mirror; build-native.ps1 now falls back to the installed
+  Horizon Launcher 0.2.108 (cached mod tools reused), start-test-client.ps1 uses `scripts/fixture/`.
+- Prism install was broken by its updater (exe missing); a portable Prism 11.1.1 (SHA256 checked) lives in `target/tools-ext/` and is
+  started with `--dir %APPDATA%\PrismLauncher`.
+- Benchmark rerun on an idle machine still pending.

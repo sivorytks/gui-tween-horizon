@@ -1,6 +1,7 @@
 # Changelog
 
 ## 0.1.0-alpha.2 (unreleased, not published)
+- Fix: the window fade now applies to text and item models only; panel sprites stay opaque, as upstream (`pushAlpha`). Found by frame comparison with GUI Tween 3.4.2.
 - Carried item: scale (click_scale, default 1.2) and drag sway with spring return (port of DragTween), click pulse.
 - Output slot bounce for crafting result (200), furnace family (302) and anvil, smithing, loom, stonecutter, grindstone (650); slot ids measured in game.
 - Item scale also moves the 3D-model scissor and count text; cursor aligned to the animated window.
