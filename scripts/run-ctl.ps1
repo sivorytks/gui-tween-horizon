@@ -1,6 +1,6 @@
 param([Parameter(Mandatory)][string]$Candidate, [Parameter(Mandatory)][string]$Name,
     [Parameter(Mandatory)][string]$Commands, [switch]$Fresh, [switch]$Stop, [switch]$Vanilla,
-    [switch]$StaticSelector, [switch]$Rewind, [switch]$DisableTween)
+    [switch]$StaticSelector, [switch]$Rewind, [switch]$DisableTween, [Nullable[long]]$Seed)
 # Drives a test client: -Fresh starts it and waits for the control socket; Commands is a ';'-separated ctl script.
 # Screenshot paths: use {v} for the visual dir.
 $ErrorActionPreference = 'Stop'
@@ -11,7 +11,7 @@ $v = ($base + '\visual')
 try {
     if ($Fresh) {
         & "$PSScriptRoot\start-test-client.ps1" -Candidate $Candidate -Name $Name -Vanilla:$Vanilla `
-            -StaticSelector:$StaticSelector -Rewind:$Rewind -DisableTween:$DisableTween | Out-Null
+            -StaticSelector:$StaticSelector -Rewind:$Rewind -DisableTween:$DisableTween -Seed $Seed | Out-Null
         $t = 0; while (!(Test-Path "$v\control.json") -and $t -lt 180) { Start-Sleep 2; $t += 2 }
         if (!(Test-Path "$v\control.json")) { throw 'Client did not start.' }
         Start-Sleep 6

@@ -1,5 +1,5 @@
 param([Parameter(Mandatory)][string]$Candidate, [string]$Name = 'run1', [switch]$Vanilla,
-    [switch]$StaticSelector, [switch]$Rewind, [switch]$DisableTween)
+    [switch]$StaticSelector, [switch]$Rewind, [switch]$DisableTween, [Nullable[long]]$Seed)
 # Starts a hidden standalone Horizon client with the built candidate and a control socket.
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
@@ -37,6 +37,7 @@ $arguments = @('--resources', ('"' + $resources + '"'), '--game-dir', ('"' + $vi
     '--home', ('"' + $visual + '"'), '--control', '--control-socket', ('"' + $visual + '/control.json"'),
     '--width', '960', '--height', '540', '--render-distance', '2',
     '--world', 'Tween-Test', '--creative', '--test-terrain')
+if ($null -ne $Seed) { $arguments += @('--seed', "$Seed") }
 $proc = Start-Process -FilePath "$run\horizon-client.exe" -ArgumentList $arguments -WorkingDirectory $run -WindowStyle Hidden `
     -RedirectStandardOutput "$visual\client.stdout" -RedirectStandardError "$visual\client.stderr" -PassThru
 Write-Output "Test client PID $($proc.Id); run dir $base"

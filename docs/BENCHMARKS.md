@@ -38,3 +38,29 @@ Caveat: the machine was not quiet (a ~20 MB download, archive extraction and fil
 | 2 | GUI Tween | 1177 | 100.14 | 85.081 |
 
 The mod runs used 5.6% and 14.0% more process CPU per frame. Rendered frame counts stayed within four frames across runs. Two pairs on this Windows host cannot isolate the cost of the animation from whole-process variation. The test did not measure GPU time, frame-time percentiles or memory.
+
+## 2026-12-05, alpha.3 optimization and CPU attribution
+
+The inventory workload spends longer drawing the inventory when close animation is active (up to 8 ticks per close). The process metric also includes all worker threads. To distinguish these costs, the rerun measured the same native binary with its master toggle disabled and recorded Horizon's client timing spans after each timed run.
+
+| Build and toggle | Pair 1 process CPU ms/frame | Pair 2 process CPU ms/frame |
+| --- | ---: | ---: |
+| alpha3-b | 81.206 | 146.352 |
+| alpha3-final, enabled | 147.734 | 79.837 |
+| alpha3-final, disabled | 156.330 | 145.721 |
+
+With the build itself held constant, the enabled trials ranged from 79.837 to 147.734 ms/frame. The historical 5.6–14% difference is smaller than the variation of these whole-process trials.
+
+A separate fixed-seed pass ran `scripts/bench.ps1 -Candidate alpha3-final -Baseline alpha2-final -IncludeDisabled -Profile -Rounds 1 -Cycles 5 -Seed 574`. All variants used the same DirectX 12 adapter. The build, seed, threads and per-run metrics are in `target/bench-alpha3-final-20261205-133358.jsonl`. The two-round comparison used `target/bench-alpha3-final-20261205-132449.jsonl`.
+
+| Build and toggle | Frames | Process CPU ms/frame | Client render thread CPU ms/frame | HUD span ms/frame |
+| --- | ---: | ---: | ---: | ---: |
+| alpha2-final | 492 | 139.513 | 4.952 | 0.832 |
+| alpha3-final, enabled | 497 | 142.731 | 4.927 | 0.890 |
+| alpha3-final, disabled | 494 | 83.723 | 4.865 | 0.676 |
+
+The HUD span increased by 0.214 ms/frame with the effects enabled on the same binary. A higher share of frames showing the inventory is part of that comparison. Total render-thread CPU stayed near 4.9 ms/frame across the three captures. The 12 busiest process threads together used 68.08 CPU s with effects enabled, and 37.81 CPU s with effects disabled in this pass. The busiest thread used about 8 s in each case. Most of the observed spread came from the other busy threads. Their code ownership could not be resolved from Windows thread start addresses.
+
+The pinned build wrote Horizon span summaries. Windows Performance Recorder rejected the CPU sampling policy (0xc5585011). Use `scripts/read-profile.ps1 -Path <capture.hzperf>` to read the saved captures. The fixed-seed pass measures the render costs and localizes the whole-process variation outside the render thread; attribution to a specific worker routine remains open.
+
+The optimization caches the optional slot logger's environment lookup, records item geometry only during the window fade, reuses the geometry buffer, skips unnecessary HUD clocks, and scans only the affected tail of ordered depth blends. Whole-process trials offer no stable speedup estimate for those changes.
