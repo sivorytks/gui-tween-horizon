@@ -39,6 +39,7 @@ State as of candidate `beta1-final` (`0.1.0-beta.1`, 2026-12-05).
 | Easing | 31 easing types | - | parity verified (31 x 201 samples, < 1e-6, 5772 bit-exact) |
 | Data | `window_slots` JSON | - | not applicable: Horizon reports slot ids and positions directly |
 | Config | All toggles, `style` presets (`Default`/`Simple`/`Complete`), in-game Reset, all 23 easing selectors (`SettingSpec::choice`), tooltips, and all upstream numeric durations/strengths/scales | `style`, all upstream keys | functionally & visually verified in-game (`beta1-a-settings-ui`, `beta1-final-clean-profile`); JEI and per-class `disableNames` excluded as non-applicable |
+| Config | Settings views and DonationAlerts footer | Horizon port additions | verified in-game on Nightly 2026-11-18 and 2026-11-22 (`beta2-pin-settings`, `beta2-f1bb-settings2`) |
 | Compat | Smooth Scrolling `0.1.0` (published stable, `0b14f8a`) | - | visually & functionally verified on `beta1-smooth-010` (normal + `Static Selector = true` + Universal Smooth Scrolling on GUI Tween settings page, no double animations) |
 | Compat | Zoom (`zoom-3.0.3.hmod`), Jade, Resourcify | - | `zoom-3.0.3.hmod` loads alongside GUI Tween without crashes/interference (`beta1-a-with-zoom`), but targets `f00125f` WASM ABI (`3.0.0` for `0b14f8a` returned 404); Jade and Resourcify are not present in Horizon's official `horizon-index.json` catalog (218 mods) — not claimed |
 

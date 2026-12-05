@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.0-beta.2 (closed beta)
+
+- Added a Settings view selector with a compact Quick view and dedicated views for windows, items, hotbar and HUD, chat, and boss bars. All displays the full list.
+- Added a DonationAlerts link at the bottom of the settings list. Horizon asks for confirmation before opening it.
+- Added a separate native package for Horizon Nightly 2026-11-22 (`f1bb66f`) alongside the 2026-11-18 (`0b14f8a`) package.
+- Added a repeatable in-game smoke test for window, item, HUD, chat, and boss-bar effects, with checks for inventory and chat state.
+
+## 0.1.0-beta.1 (closed beta)
+
+- Added style presets, an in-game reset, and grouped settings with tooltips.
+- Improved item-flight reconciliation during rapid actions, and reduced per-frame container rendering work.
+- Added packaged icon and MIT attribution for the port and original artwork.
+
 ## 0.1.0-alpha.5 (development)
 
 - Added container item motion: shift-click and swap flight with an arrival punch, place pulse, quick-craft pulse and same-item shake while carrying.

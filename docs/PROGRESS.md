@@ -1,5 +1,16 @@
 # Progress
 
+## 0.1.0-beta.2 — Settings and regression verification
+
+- Added seven settings views: Quick, Window, Items, Hotbar & HUD, Chat, Boss bars, and All. The view selector preserves effect settings. The DonationAlerts row opens Horizon's external-link confirmation.
+- Verified all views, setting persistence across views, and cancellation of the DonationAlerts confirmation on `beta2-pin`. Evidence: `target/runs/beta2-pin-settings/visual`.
+- Verified Quick, the bottom of All, and the DonationAlerts prompt on `beta2-f1bb`. Evidence: `target/runs/beta2-f1bb-settings2/visual`.
+- In a combined Nightly 2026-11-18 build with Smooth Scrolling 0.1.0, verified that the static frame stays centered while the hotbar scrolls and that the new settings view selector works. Evidence: `target/runs/beta2-smooth-combined/visual`.
+- Added `scripts/test-beta.ps1 -Candidate <name>`. On `beta2-pin` it captured 19 frames across windows, container items, HUD, chat, and boss bars, and verified craft item counts, chat submission, and return to gameplay. Evidence: `target/runs/beta2-pin-regression3/visual`.
+- Built a separate package for Nightly 2026-11-22 (`f1bb66f`) using its installed SDK and prepared client assets. The same in-game smoke test passed on `native-f1bb66f-29ea02c81c40`. The test waits for the world to accept the survival-mode setup before interacting with the crafting grid. Evidence: `target/runs/beta2-f1bb-regression2/visual`. This test client used DirectX 12 after its Vulkan device failed to present.
+- `scripts/build-native.ps1 -Version <exact-nightly>` stamps the exact Horizon and mixin pins into the staged manifest. Use `-CachedBuildRoot` and `-InstalledVersions` to reuse already installed inputs from a read-only launcher cache. The 2026-11-20 (`0a875da`) and 2026-11-21 (`8f83e5c`) client builds were present, but the local launcher caches lacked their signed optimized SDK artifacts. Each remains unverified.
+- Rust checks: formatting, 39 unit tests, and Clippy with warnings denied passed.
+
 ## Checkpoint 2026-12-04: 0.1.0-alpha.1 candidate `alpha1-final`
 - Upstream `574b438`; Horizon SDK `0b14f8a`.
 - Core `src/ease.rs`, `tween.rs`, `window.rs`, `settings.rs`: 18 unit tests pass; easing parity vs Java: `scripts/parity/run.ps1` (31 curves x 201 samples, no mismatch > 1e-6).

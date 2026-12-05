@@ -10,8 +10,8 @@
 
 ## Target Compatibility
 
-- **Mod version**: `0.1.0-beta.1`
-- **Horizon version**: `Nightly 2026-11-18` (commit `0b14f8acfd97fa2c750e42795249dcc981178ca4`, mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`)
+- **Mod version**: `0.1.0-beta.2`
+- **Horizon versions**: `Nightly 2026-11-18` (`0b14f8a`) and `Nightly 2026-11-22` (`f1bb66f`), with a separate package for each exact build.
 - **Minecraft version**: `26.3`
 - **Mod API**: `0.2` (client-side native Rust mod)
 - **Visual & default settings reference**: GUI Tween `3.4.2` (pinned upstream source commit `574b43878f15dbc3f85ed7ce3f57a25b24c4a664`)
@@ -22,7 +22,7 @@
 - **Container item animations**: Hover scale, tooltip text fade, carried item click pulse, spring-physics drag sway, output slot bounce (`create` and `add` variants), same-item shake, quick-craft pulse, shift-click / number-key swap / double-click `PICKUP_ALL` item flights with destination fake-item protection, arrival punch, and place pulse.
 - **Hotbar & HUD animations**: Selected item zoom (with optional rewind), item name entrance, attack swing rotation, item use pulse, smooth hotbar selector glide (yields automatically to Smooth Scrolling), empty-slot shake, experience level pop, and armor equip/remove feedback.
 - **Chat & Boss Bar overlays**: Chat input open/close animations, incoming chat message slide-in (yields to Smooth Scrolling), and boss bar show, hide, and damage shake.
-- **Configuration**: 31 easing curves, all 3.4.2 numeric parameters, `Style` presets (`Default` / `Simple` / `Complete`), one-click `Reset all settings`, and `Debug overlay` (`Options -> Mods -> GUI Tween -> Config`).
+- **Configuration**: Open `Options -> Mods -> GUI Tween -> Config` for the Quick view, or use `Settings view` to select a category or see all controls. Includes 31 easing curves, all 3.4.2 numeric parameters, `Style` presets (`Default` / `Simple` / `Complete`), `Reset all settings`, and `Debug overlay`. The last row links to DonationAlerts.
 
 ## Closed Beta Testing
 

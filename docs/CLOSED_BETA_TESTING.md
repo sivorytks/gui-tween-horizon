@@ -1,6 +1,6 @@
-# GUI Tween for Horizon — Closed Beta Testing Guide (`0.1.0-beta.1`)
+# GUI Tween for Horizon — Closed Beta Testing Guide (`0.1.0-beta.2`)
 
-Thank you for helping test **GUI Tween for Horizon `0.1.0-beta.1`**, an **unofficial native Rust port** of [GUI Tween](https://github.com/remarxk/GUI-Tween) (originally by **remarxk**) for Horizon.
+Thank you for helping test **GUI Tween for Horizon `0.1.0-beta.2`**, an **unofficial native Rust port** of [GUI Tween](https://github.com/remarxk/GUI-Tween) (originally by **remarxk**) for Horizon.
 
 > This is a closed beta build for testing only. Please do not redistribute the `.hmod` package publicly. This project is not affiliated with or endorsed by remarxk or the Horizon team.
 
@@ -8,10 +8,13 @@ Thank you for helping test **GUI Tween for Horizon `0.1.0-beta.1`**, an **unoffi
 
 ## 1. Exact Compatible Horizon Version
 
-Native Horizon mods are pinned to an exact Horizon build and mixin ABI:
+Native Horizon mods are pinned to an exact Horizon build and mixin ABI. Choose the package for your installed nightly.
 
-- **Horizon**: `Nightly 2026-11-18`
-- **Horizon commit**: `0b14f8acfd97fa2c750e42795249dcc981178ca4`
+| Horizon Nightly | Exact commit | Package |
+| --- | --- | --- |
+| 2026-11-18 | `0b14f8acfd97fa2c750e42795249dcc981178ca4` | `beta2-pin.hmod` |
+| 2026-11-22 | `f1bb66f353cf67f2aa4665293fc75c8d91186fc7` | `beta2-f1bb.hmod` |
+
 - **Mixins ABI**: `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`
 - **Minecraft version**: `26.3`
 - **Mod API**: `0.2` (client-side)
@@ -20,37 +23,38 @@ Attempting to build or load this package on a different Horizon Nightly commit w
 
 ## 2. Package & Verification
 
-- **Package file**: `beta1-dist2.hmod` (`64 196` bytes; previous verified build `beta1-final.hmod` is preserved untouched in `target/builds/beta1-final/`)
-- **SHA-256**: `BDE0974FF3D3A4FDFCEB104D163E99AC5A5281F23DFED3D1E00924DEE51655BA`
+- **SHA-256 for `beta2-pin.hmod`**: `C942D3272319F40A9AA05BD572487902587CFC7E0880AEF57468FF511AD34052`
+- **SHA-256 for `beta2-f1bb.hmod`**: `754F2ABF0473951434AE6440CDDA5078B7ED4CFCC42A694420A4C4B9AA16FCD8`
 - **Packaged icon**: `icon.png` (`256×256` lossless PNG, `6 023` bytes, SHA-256 `0B65F6CC549DF6848D8BC6BE409091C653EB8C3F35FB3EA0BA9E80829C1A2964`), validated by Horizon Launcher (`horizon-mod-package`) and rendered in both the in-game Mods list and details card.
 
 To verify the checksum on Windows (PowerShell):
 
 ```powershell
-Get-FileHash .\beta1-dist2.hmod -Algorithm SHA256
+Get-FileHash .\beta2-pin.hmod -Algorithm SHA256
 ```
 
 ## 3. Installation Instructions
 
 We recommend testing in a **fresh/separate game profile or instance** first.
 
-1. Open **Horizon Launcher** and select an instance pinned to **Horizon Nightly 2026-11-18 (`0b14f8a`)**.
-2. Place `beta1-dist2.hmod` into your instance's native mods folder (or install it from local file in Horizon Launcher's Mods page).
+1. Open **Horizon Launcher** and select an instance pinned to one of the nightlies listed above.
+2. Place the matching `.hmod` into your instance's native mods folder (or install it from local file in Horizon Launcher's Mods page).
 3. Start the native build / launch the game (Horizon Launcher compiles native Rust mods once against the pinned Horizon build; this typically takes ~1–2 minutes on first install).
 4. Once in-game, open **Options -> Mods**:
-   - Confirm **GUI Tween `0.1.0-beta.1`** appears in the list with its purple `GUI TWEEN` icon.
+   - Confirm **GUI Tween `0.1.0-beta.2`** appears in the list with its purple `GUI TWEEN` icon.
    - Select **GUI Tween** and click **Config** to inspect or change settings.
 
 ### Settings Tips
-- Settings are grouped into `[General]`, `[Window]`, `[Items]`, `[Motion]`, `[Hotbar]`, `[HUD]`, `[Chat]`, and `[Boss]`.
+- The Quick view shows common toggles. Use **Settings view** to switch to Window, Items, Hotbar & HUD, Chat, Boss bars, or All. Changing views keeps your settings.
 - Hover over any row to see its tooltip and default value from GUI Tween 3.4.2.
 - **`[General] Style preset`** switches immediately between `Default`, `Simple`, and `Complete` (`Complete` turns on the Ghost window close animation).
 - **`[General] Reset all settings`** immediately restores every setting to GUI Tween 3.4.2 defaults both on disk (`.horizon-mod-data/gui_tween/`) and in the live UI.
 - **`[General] Debug overlay`** displays the container screen ID and red slot numbers over open inventories (helpful when reporting container bugs).
+- **Support on DonationAlerts** sits at the end of the list and opens Horizon's confirmation prompt.
 
 ## 4. Known Limitations
 
-- **Pinned Horizon commit**: Built specifically for `Nightly 2026-11-18 (0b14f8a)`. Newer or older Horizon nightlies require a rebuild targeting that commit.
+- **Pinned Horizon commit**: Each package targets one nightly. Other nightly builds require their own exact SDK and a new build.
 - **Window close animation off by default**: Matches shipped Java GUI Tween `3.4.2` (`enableCloseWindow = false`). Turning `[Window] Close animation` ON uses Ghost rendering so WASD and camera control return immediately (~50–65 ms, matching vanilla Horizon).
 - **Per-screen exclusions**: Horizon maps all container screens (inventory, chest, barrel, furnace, crafting table, anvil, villager trading) to `Screen::Inventory` and Creative to `Screen::Creative`, so upstream's per-class `disableNames` list is exposed as two toggles (`[Window] Animate containers` and `[Window] Animate creative`).
 - **JEI / REI / EMI**: Not applicable in Horizon; JEI panel animation settings are omitted.
@@ -64,7 +68,7 @@ We recommend testing in a **fresh/separate game profile or instance** first.
 
 If you encounter a visual glitch, animation mismatch, input delay, or crash, please include:
 
-1. **Exact Horizon build & mod package** (confirm `Nightly 2026-11-18 (0b14f8a)` and `beta1-dist2.hmod` SHA-256).
+1. **Exact Horizon build & mod package** (include the Nightly commit and the package SHA-256).
 2. **Display & performance setup**: Window resolution, GUI Scale, Max FPS / VSync setting, and GPU/renderer (Vulkan or DirectX 12).
 3. **Other installed mods** (especially Smooth Scrolling or any UI/HUD/tooltip mods).
 4. **Steps to reproduce**: Exact container type (chest, barrel, furnace, anvil, villager trading, etc.) or action sequence.

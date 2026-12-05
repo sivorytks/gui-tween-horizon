@@ -1,5 +1,7 @@
 # Handoff: GUI Tween -> Horizon native Rust port
 
+Current development is on `0.1.0-beta.2`. See the beta.2 entry in [docs/PROGRESS.md](docs/PROGRESS.md) for current builds and verification, and [the tester guide](docs/CLOSED_BETA_TESTING.md) for installation and package checksums. The alpha.5 handoff below is historical.
+
 Date: 2026-12-05. Prepared for the next agent (Gemini in Antigravity). Talk to the user in **Russian**; write code, comments,
 commits and docs in **English**. Read `AGENTS.md` and `CLAUDE.md` before doing anything.
 

@@ -10,6 +10,7 @@ pub use core_logic::{drag, ease, hotbar, settings, slots, tween, window};
 
 /// Packaged 256x256 PNG mod icon, attached to Horizon's Mods screen entry (`list_native_mods`).
 pub const ICON_PNG: &[u8] = include_bytes!("../icon.png");
+pub const DONATION_URL: &str = "https://www.donationalerts.com/r/sivorytks";
 
 #[derive(Default)]
 struct GuiTween;
@@ -58,6 +59,13 @@ impl mod_api::Hooks for GuiTween {
                 "Master switch for all GUI Tween animations (default: ON).",
             ),
             style_spec(),
+            mod_api::SettingSpec::choice(
+                "settings_view",
+                "Settings view",
+                ["Quick", "Window", "Items", "Hotbar & HUD", "Chat", "Boss bars", "All"],
+                0,
+            )
+            .tooltip("Choose a category or show every setting. Switching views keeps your settings."),
             toggle(
                 "reset_defaults",
                 "[General] Reset all settings",
@@ -892,6 +900,12 @@ impl mod_api::Hooks for GuiTween {
                 0.1,
                 d.overlay.boss_shake_strength,
                 "Boss hurt shake amplitude in GUI px (default: 1.5).",
+            ),
+            toggle(
+                "donation_link",
+                "Support on DonationAlerts",
+                false,
+                DONATION_URL,
             ),
         ];
         for spec in specs {
