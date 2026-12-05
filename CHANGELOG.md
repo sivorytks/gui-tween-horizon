@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.5 (development)
+
+- Added container item motion: shift-click and swap flight with an arrival punch, place pulse, quick-craft pulse and same-item shake while carrying.
+- Added per-screen toggles for the inventory/containers and the creative inventory.
+- Added settings for each item motion effect.
+
 ## 0.1.0-alpha.4 (development)
 
 - Added the chat panel entrance and exit and the new-message slide and fade.

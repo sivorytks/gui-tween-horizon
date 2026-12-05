@@ -59,3 +59,13 @@
 - In-game checks cover Escape and Enter closing the chat, exactly one submitted message, and the command boss bar's appearance, falling progress and removal. Captures in `target/runs/alpha4-a-overlays/visual` and `target/runs/alpha4-a-focused/visual`. Java reference captures in `target/java-ref/alpha4-java/frames`.
 - Chat closure draws the saved panel for the reverse transition after normal input and draft handling. Boss bar removal retains a visual snapshot while the underlying event disappears immediately.
 - Compared the chat and boss bar frame sequences with Java. Also checked inventory opening, hover, tooltip and carried-item rendering on the build with the rendering fast paths.
+
+## 2026-12-05 alpha.5 candidate `alpha5-b`
+
+- Environment: the post-edit hook now runs rustfmt only (no automatic cargo check, timeout 15 s); CLAUDE.md and AGENTS.md rules merged without duplication.
+- `alpha5-b` built as `native-0b14f8a-af27eb3714a3`; installable package `target/builds/alpha5-b/alpha5-b.hmod`.
+- Added `src/slots.rs`: frame-to-frame slot change classification (PICKUP, QUICK_CRAFT, QUICK_MOVE, SWAP) and per-slot motion (flight, arrival punch, place pulse, quick-craft pulse, same-item shake) with upstream 3.4.2 defaults. Count text follows the flight.
+- New settings: five item motion toggles and two screen toggles (inventory/containers, creative), checked live in the Horizon settings menu (alpha5-a).
+- In-game evidence `target/runs/alpha5-b-motion/visual`: shift-click flight (mv*), twin shake (s*), place pulse (p*), number-key swap flight (w*), drag split pulse (q*: 16x17 -> 14x15 px). Java reference `target/java-ref/java-motion2/frames` (`-Scenario motion`).
+- 31 core tests pass; Clippy clean. Compatibility with jade/resourcify/zoom not tested (packages not cached; needs a download).
+- Next: per-frame timing parity is not measured; PICKUP_ALL fly-to-cursor and the destination "fake item" are not ported.

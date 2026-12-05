@@ -73,3 +73,16 @@ Java GUI Tween 3.4.2 ran with `scripts/parity/run-reference-items.ps1 -Scenario 
 | Boss hurt | Progress falls from full to 20%; the sprite shifts by about a GUI pixel while the title holds its position | Same fill change and one-pixel shift in the captured frames; the title remains centred |
 
 Commands passed through the local server. Their arrival and screenshot timing varied between the clients. The samples compare motion, visible extent and final layout. Exact per-frame timing remains unresolved.
+
+## Alpha.5 container item motion
+
+Java 3.4.2: `target/java-ref/java-motion2/frames` (`run-reference-items.ps1 -Scenario motion`, GUI scale 2). Horizon `alpha5-b`: `target/runs/alpha5-b-motion/visual` (GUI scale 1).
+
+| Effect | Frame comparison |
+| --- | --- |
+| Shift-click flight | Both move the stick and its count diagonally from hotbar slot 2 to the first main slot over about 6 ticks. Java hides the copy for one frame just before arrival; Horizon does not. |
+| Place pulse | Both start the placed planks enlarged (about 1.2x) and return to rest within about 4 ticks. |
+| Same-item shake | Both jitter the matching stack by a few pixels after about 0.4 s of carrying. |
+| Swap and quick-craft | Horizon only: the swapped stack flies to its new slot, and the drag split slots pulse from 16x17 to 14x15 px. |
+
+Screenshot intervals were 40-80 ms, so these frames show direction, amplitude and approximate duration. They do not establish per-frame timing parity.
