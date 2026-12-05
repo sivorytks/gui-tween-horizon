@@ -8,6 +8,13 @@
       "Read(**/*.key)"
     ]
   },
+  "enabledPlugins": {
+    "superpowers@inline": false,
+    "context7@inline": false,
+    "code-review@inline": false,
+    "pr-review-toolkit@inline": false,
+    "claude-code-setup@inline": false
+  },
   "hooks": {
     "SessionStart": [
       { "matcher": "startup|resume|compact", "hooks": [ { "type": "command", "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".claude/hooks/session-start.ps1"], "timeout": 10 } ] }
