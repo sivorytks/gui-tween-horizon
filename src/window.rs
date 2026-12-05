@@ -60,8 +60,8 @@ impl WindowState {
         }
     }
 
-    /// Ask to close the screen with an animation. Returns `true` when the close is now animated
-    /// (the caller must cancel the real close); `false` means close immediately.
+    /// Ask to animate the close of the open screen. Returns `true` when a close animation starts.
+    /// The real close is never delayed: the animation is drawn from a snapshot (see `ghost_frame`).
     pub fn begin_close(&mut self, key: Option<u8>, now: f64, s: &Settings) -> bool {
         if self.closing.is_some() {
             return true;
@@ -79,43 +79,57 @@ impl WindowState {
         true
     }
 
-    /// True once a started close animation has finished and the real close should run.
-    pub fn close_finished(&self, now: f64, s: &Settings) -> bool {
-        self.closing
-            .is_some_and(|c| ((now - c.start) as f32 * TICKS_PER_SECOND) >= s.close_total())
-    }
-
-    /// Forget a pending close (the real close ran or the screen changed).
+    /// Forget a running close animation.
     pub fn clear_close(&mut self) {
         self.closing = None;
     }
 
-    /// `key` identifies the open screen; `None` means a screen that must not animate.
-    /// `now` is wall-clock seconds. Returns `None` when nothing needs transforming.
+    /// `key` identifies the open screen; `None` means no screen (or one that must not animate).
+    /// `now` is wall-clock seconds. Returns the transform of the live screen, `None` when nothing
+    /// needs transforming. A close animation survives the screen going away (`None`) and is read
+    /// with `ghost_frame`; opening a screen again cancels it.
     pub fn frame(&mut self, key: Option<u8>, now: f64, s: &Settings) -> Option<Frame> {
         if key != self.key {
             self.key = key;
             self.start = now;
-            self.closing = None;
         }
         key?;
-        if let Some(c) = self.closing {
-            let tick = ((now - c.start) as f32 * TICKS_PER_SECOND).max(0.0);
-            let mp = progress(tick, s.close_move_duration);
-            let gp = progress(tick, s.close_gradient_duration);
-            let (ek, eg) = (
-                s.close_move_ease.apply(mp.clamp(0.0, 1.0)),
-                s.close_gradient_ease.apply(gp.clamp(0.0, 1.0)),
-            );
-            let fade = (1.0 - eg).clamp(0.0, 1.0);
-            return Some(Frame {
-                dx: c.from.dx + (s.close_move_x - c.from.dx) * ek,
-                dy: c.from.dy + (s.close_move_y - c.from.dy) * ek,
-                alpha: c.from.alpha * fade,
-                dim: c.from.dim * fade,
-            });
-        }
+        // A screen is open: either it was reopened or the key did not close it. No ghost either way.
+        self.closing = None;
         self.open_frame(now, s)
+    }
+
+    /// The pose of the closed screen's snapshot, `None` once the close animation is over.
+    pub fn ghost_frame(&mut self, now: f64, s: &Settings) -> Option<Frame> {
+        if self.key.is_some() {
+            return None;
+        }
+        let pose = self.close_pose(now, s);
+        if pose.is_none() {
+            self.closing = None;
+        }
+        pose
+    }
+
+    fn close_pose(&self, now: f64, s: &Settings) -> Option<Frame> {
+        let c = self.closing?;
+        let tick = ((now - c.start) as f32 * TICKS_PER_SECOND).max(0.0);
+        if tick >= s.close_total() || !s.enable || !s.window_close {
+            return None;
+        }
+        let mp = progress(tick, s.close_move_duration);
+        let gp = progress(tick, s.close_gradient_duration);
+        let (ek, eg) = (
+            s.close_move_ease.apply(mp.clamp(0.0, 1.0)),
+            s.close_gradient_ease.apply(gp.clamp(0.0, 1.0)),
+        );
+        let fade = (1.0 - eg).clamp(0.0, 1.0);
+        Some(Frame {
+            dx: c.from.dx + (s.close_move_x - c.from.dx) * ek,
+            dy: c.from.dy + (s.close_move_y - c.from.dy) * ek,
+            alpha: c.from.alpha * fade,
+            dim: c.from.dim * fade,
+        })
     }
 }
 
@@ -180,12 +194,28 @@ mod tests {
         w.frame(Some(1), 0.0, &s);
         w.frame(Some(1), 5.0, &s);
         assert!(w.begin_close(Some(1), 5.0, &s));
-        let f0 = w.frame(Some(1), 5.0, &s).unwrap();
+        // The real screen closes at once; the snapshot keeps animating.
+        assert!(w.frame(None, 5.0, &s).is_none());
+        let f0 = w.ghost_frame(5.0, &s).unwrap();
         assert_eq!((f0.dy, f0.alpha), (0.0, 1.0));
-        assert!(!w.close_finished(5.1, &s));
-        let mid = w.frame(Some(1), 5.2, &s).unwrap();
+        let mid = w.ghost_frame(5.2, &s).unwrap();
         assert!(mid.dy > 0.0 && mid.alpha < 1.0);
-        assert!(w.close_finished(5.5, &s));
+        assert!(w.ghost_frame(5.5, &s).is_none());
+        assert!(!w.is_closing());
+    }
+
+    #[test]
+    fn reopening_cancels_the_ghost() {
+        let s = Settings::default();
+        let mut w = WindowState::default();
+        w.frame(Some(1), 0.0, &s);
+        w.frame(Some(1), 5.0, &s);
+        assert!(w.begin_close(Some(1), 5.0, &s));
+        w.frame(None, 5.05, &s);
+        assert!(w.ghost_frame(5.1, &s).is_some());
+        let reopened = w.frame(Some(1), 5.1, &s).unwrap();
+        assert_eq!(reopened.alpha, 0.0);
+        assert!(w.ghost_frame(5.12, &s).is_none());
     }
 
     #[test]
@@ -195,7 +225,8 @@ mod tests {
         w.frame(Some(1), 0.0, &s);
         let open = w.frame(Some(1), 0.1, &s).unwrap();
         assert!(w.begin_close(Some(1), 0.1, &s));
-        let close = w.frame(Some(1), 0.1, &s).unwrap();
+        w.frame(None, 0.1, &s);
+        let close = w.ghost_frame(0.1, &s).unwrap();
         assert!((open.dy - close.dy).abs() < 1e-3 && (open.alpha - close.alpha).abs() < 1e-3);
     }
 
@@ -216,6 +247,11 @@ mod tests {
         w.frame(Some(1), 0.0, &s);
         w.begin_close(Some(1), 1.0, &s);
         w.frame(Some(2), 1.1, &s);
+        assert!(!w.is_closing());
+        assert!(w.ghost_frame(1.1, &s).is_none());
+        // A key that did not close the screen leaves it open and unanimated.
+        w.begin_close(Some(2), 2.0, &s);
+        assert!(w.frame(Some(2), 2.05, &s).is_none());
         assert!(!w.is_closing());
     }
 }

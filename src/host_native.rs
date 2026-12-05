@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Compiled into the options module by the pinned Horizon SDK.
-use super::Game;
+use super::{Game, Screen};
 use gui_tween_core::{
     settings::{self, Settings},
     window::{Frame, WindowState},
 };
-use horizon_client::hud::{Blend, HudBatch};
+use horizon_client::hud::{Blend, HudBatch, HudVertex};
 use std::{cell::RefCell, time::Instant};
 use winit::keyboard::KeyCode;
 
@@ -19,10 +19,23 @@ struct Host {
     animated: bool,
     epoch: Option<Instant>,
     loaded: bool,
-    bypass: bool,
     cache: Option<Frame>,
     shift: (f32, f32),
     desired: (f32, f32),
+    /// Where this frame's screen drawing began, when it is recorded for a close animation.
+    snap_start: Option<usize>,
+    ghost: Ghost,
+}
+
+/// The last drawn frame of an animated screen, untransformed. After Escape / the inventory key the real
+/// screen closes at once (input goes straight back to the game, as upstream's `MouseHandlerMixin` and
+/// `KeyMapping.setAll` arrange) and this copy plays the close animation.
+#[derive(Default)]
+struct Ghost {
+    vertices: Vec<HudVertex>,
+    blends: Vec<(std::ops::Range<u32>, Blend)>,
+    items: Vec<(usize, usize)>,
+    size: [f32; 2],
 }
 
 thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
@@ -149,9 +162,11 @@ fn animate_key(h: &mut Host, game: &Game<'_>) -> Option<u8> {
 
 pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
     let fade_items = HOST.with_borrow_mut(|h| {
-        let _ = animate_key(h, game);
+        let animated = animate_key(h, game).is_some();
+        let s = settings::current();
         h.frame = h.cache.map(|f| (f, batch.vertices.len()));
-        h.cache.is_some_and(|frame| frame.alpha != 1.0)
+        h.snap_start = (animated && s.enable && s.window_close).then_some(batch.vertices.len());
+        h.snap_start.is_some() || h.cache.is_some_and(|frame| frame.alpha != 1.0)
     });
     ITEMS.with_borrow_mut(|i| {
         i.capture_ranges = fade_items;
@@ -164,9 +179,78 @@ pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
     flush_pending(batch);
     tooltip_end(batch);
     ITEMS.with_borrow_mut(|i| i.capture_ranges = false);
-    let Some((frame, start)) = HOST.with_borrow_mut(|h| h.frame.take()) else {
+    if let Some(start) = HOST.with_borrow_mut(|h| h.snap_start.take()) {
+        record_ghost(batch, start);
+    }
+    let frame = HOST.with_borrow_mut(|h| h.frame.take());
+    let Some((frame, start)) = frame.or_else(|| draw_ghost(game, batch)) else {
         return;
     };
+    transform_window(batch, frame, start);
+}
+
+/// Copies the screen's untransformed geometry (it is replaced every frame, reusing the buffers).
+fn record_ghost(batch: &HudBatch, start: usize) {
+    let end = batch.vertices.len();
+    HOST.with_borrow_mut(|h| {
+        let g = &mut h.ghost;
+        g.vertices.clear();
+        g.vertices.extend_from_slice(&batch.vertices[start..end]);
+        g.blends.clear();
+        g.blends
+            .extend(batch.blends.iter().filter_map(|(range, blend)| {
+                let left = range.start.max(start as u32);
+                let right = range.end.min(end as u32);
+                (left < right).then(|| (left - start as u32..right - start as u32, *blend))
+            }));
+        g.size = [batch.width, batch.height];
+        g.items.clear();
+        ITEMS.with_borrow(|i| {
+            g.items.extend(
+                i.item_ranges
+                    .iter()
+                    .filter(|&&(s, _)| s >= start)
+                    .map(|&(s, e)| (s - start, e - start)),
+            );
+        });
+    });
+}
+
+/// After the real close, appends the snapshot in its close pose. Returns the pose and where it starts.
+fn draw_ghost(game: &Game<'_>, batch: &mut HudBatch) -> Option<(Frame, usize)> {
+    if game.screen == Screen::Inventory || game.screen == Screen::Creative {
+        return None;
+    }
+    HOST.with_borrow_mut(|h| {
+        if !h.window.is_closing() {
+            return None;
+        }
+        let t = now(h);
+        let s = settings::current();
+        let frame = h.window.ghost_frame(t, &s)?;
+        let g = &h.ghost;
+        if g.vertices.is_empty() || g.size != [batch.width, batch.height] {
+            h.window.clear_close();
+            return None;
+        }
+        let start = batch.vertices.len();
+        batch.vertices.extend_from_slice(&g.vertices);
+        let base = start as u32;
+        batch.blends.extend(
+            g.blends
+                .iter()
+                .map(|(r, b)| (r.start + base..r.end + base, *b)),
+        );
+        ITEMS.with_borrow_mut(|i| {
+            i.item_ranges.clear();
+            i.item_ranges
+                .extend(g.items.iter().map(|&(s, e)| (s + start, e + start)));
+        });
+        Some((frame, start))
+    })
+}
+
+fn transform_window(batch: &mut HudBatch, frame: Frame, start: usize) {
     let (w, hgt) = (batch.width, batch.height);
     let viewport = [batch.width * batch.scale, batch.height * batch.scale];
     if frame.dx != 0.0 || frame.dy != 0.0 {
@@ -246,22 +330,18 @@ pub fn close_key(game: &Game<'_>, key: KeyCode) -> bool {
         return false;
     }
     HOST.with_borrow_mut(|h| {
-        if h.bypass {
-            return false;
-        }
         let Some(k) = animate_key(h, game) else {
             return false;
         };
         let t = now(h);
         let s = settings::current();
-        if h.window.is_closing() {
-            return true;
-        }
-        h.window.begin_close(Some(k), t, &s)
+        // Never cancel the key: the screen closes now and its snapshot animates (see `Ghost`).
+        h.window.begin_close(Some(k), t, &s);
+        false
     })
 }
 
-/// Runs the real close once the animation has finished. Called every frame with `&mut Game`.
+/// Per-frame preparation at the start of the frame's layers. Called every frame with `&mut Game`.
 pub fn close_tick(game: &mut Game<'_>) {
     HOST.with_borrow_mut(|h| {
         if !h.loaded {
@@ -271,23 +351,6 @@ pub fn close_tick(game: &mut Game<'_>) {
     });
     items_frame(game.carried.as_ref());
     frame_prepare(game);
-    let due = HOST.with_borrow_mut(|h| {
-        if !h.window.is_closing() {
-            return false;
-        }
-        let t = now(h);
-        let s = settings::current();
-        h.window.close_finished(t, &s)
-    });
-    if !due {
-        return;
-    }
-    HOST.with_borrow_mut(|h| {
-        h.window.clear_close();
-        h.bypass = true;
-    });
-    let _ = game.key_pressed(KeyCode::Escape, KeyCode::Escape);
-    HOST.with_borrow_mut(|h| h.bypass = false);
 }
 
 // ---- Item effects ------------------------------------------------------------
