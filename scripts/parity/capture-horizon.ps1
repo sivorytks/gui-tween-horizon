@@ -52,10 +52,24 @@ $phases = switch ($Scenario) {
         @(
             @{ name = 'chat-open'; before = @(); input = 'key t tap'; frames = 13 },
             @{ name = 'chat-close'; before = @(); input = 'key esc tap'; frames = 14 },
-            @{ name = 'chat-message'; before = @(); input = 'command tellraw @s {"text":"GUI Tween reference message"}'; frames = 15 },
+            @{ name = 'chat-message'; before = @(); input = 'command say GUI Tween reference message'; frames = 15 },
             @{ name = 'boss-open'; before = @('command bossbar add guitween:reference Reference', 'command bossbar set guitween:reference value 100'); input = 'command bossbar set guitween:reference players @s'; frames = 17 },
             @{ name = 'boss-hurt'; before = @(); input = 'command bossbar set guitween:reference value 20'; frames = 17 },
             @{ name = 'boss-close'; before = @(); input = 'command bossbar remove guitween:reference'; frames = 17 }
+        )
+    }
+    'motion' {
+        # Mirrors ReferenceCapture.motion at GUI scale 2 in 960x540 (leftPos 152, topPos 52):
+        # hotbar.1 (186,201) = planks 20, hotbar.2 (204,201) = stick 5, hotbar.3 (222,201) = planks 10.
+        # main slot 9 = (168,144), slots 18..20 = (168,162), (186,162), (204,162), crafting input 0 = (258,78), output 200 = (314,88).
+        $setup += '; command item replace entity @s hotbar.1 with minecraft:oak_planks 20; command item replace entity @s hotbar.2 with minecraft:stick 5; command item replace entity @s hotbar.3 with minecraft:oak_planks 10; sleep 1; open-inventory; sleep 0.8'
+        @(
+            @{ name = 'move'; before = @('key shift down'); input = 'click-at 204 201'; frames = 14 },
+            @{ name = 'swap'; before = @('key shift up', 'sleep 0.2', 'scroll-at 168 144 1'); input = 'key 5 tap'; frames = 14 },
+            @{ name = 'same'; before = @('sleep 0.2'); input = 'click-at 186 201'; frames = 28 },
+            @{ name = 'place'; before = @(); input = 'click-at 204 162'; frames = 11 },
+            @{ name = 'quick'; before = @('sleep 0.2', 'click-at 204 162', 'sleep 0.1'); input = 'drag-at 168 162 186 162 204 162'; frames = 11 },
+            @{ name = 'output'; before = @('sleep 0.2'); input = 'click-at 258 78'; frames = 11 }
         )
     }
     default { throw "Unknown scenario $Scenario" }

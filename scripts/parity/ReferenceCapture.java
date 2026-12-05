@@ -145,8 +145,8 @@ public final class ReferenceCapture {
     private final Step[] overlays = {
         new Step("", 1000, ReferenceCapture::skyView),
         new Step("chat-open", 600, game -> game.setScreenAndShow(new ChatScreen("", false))),
-        new Step("chat-close", 650, game -> game.gui.screen().onClose()),
-        command("chat-message", 700, "tellraw @s {\"text\":\"GUI Tween reference message\"}"),
+        new Step("chat-close", 650, ReferenceCapture::escape),
+        command("chat-message", 700, "say GUI Tween reference message"),
         new Step("boss-open", 800, game -> {
             game.player.connection.sendCommand("bossbar add guitween:reference Reference");
             game.player.connection.sendCommand("bossbar set guitween:reference value 100");
@@ -154,14 +154,20 @@ public final class ReferenceCapture {
         }),
         command("boss-hurt", 800, "bossbar set guitween:reference value 20"),
         command("boss-close", 800, "bossbar remove guitween:reference"),
+        new Step("", 250, game -> {}),
     };
 
-    private static void input(Minecraft game, int slot, ContainerInput kind) {
+    private static void input(Minecraft game, int slot, int button, ContainerInput kind) {
         var menu = game.player.containerMenu;
-        game.gameMode.handleContainerInput(menu.containerId, slot, 0, kind, game.player);
+        game.gameMode.handleContainerInput(menu.containerId, slot, button, kind, game.player);
     }
 
-    // Inventory menu slots: 9-35 main, 36-44 hotbar. Hotbar 1 and 3 hold planks so the carried stack has twins.
+    private static void input(Minecraft game, int slot, ContainerInput kind) {
+        input(game, slot, 0, kind);
+    }
+
+    // Inventory menu slots: 9-35 main, 36-44 hotbar, 0 crafting output, 1-4 crafting grid.
+    // Hotbar 1 and 3 hold planks so the carried stack has twins.
     private final Step[] motion = {
         new Step("", 1500, game -> {
             for (String line : new String[] {"gamemode survival", "clear @s",
@@ -172,9 +178,25 @@ public final class ReferenceCapture {
             }
         }),
         new Step("", 900, game -> game.setScreenAndShow(new InventoryScreen(game.player))),
-        new Step("move", 500, game -> input(game, 38, ContainerInput.QUICK_MOVE)),
+        new Step("move", 600, game -> input(game, 38, ContainerInput.QUICK_MOVE)),
+        new Step("swap", 600, game -> input(game, 9, 4, ContainerInput.SWAP)),
         new Step("same", 1300, game -> input(game, 37, ContainerInput.PICKUP)),
         new Step("place", 450, game -> input(game, 20, ContainerInput.PICKUP)),
+        new Step("", 300, game -> input(game, 20, ContainerInput.PICKUP)),
+        new Step("quick", 450, game -> {
+            input(game, -999, 0, ContainerInput.QUICK_CRAFT);
+            input(game, 18, 1, ContainerInput.QUICK_CRAFT);
+            input(game, 19, 1, ContainerInput.QUICK_CRAFT);
+            input(game, 20, 1, ContainerInput.QUICK_CRAFT);
+            input(game, -999, 2, ContainerInput.QUICK_CRAFT);
+        }),
+        new Step("", 200, game -> {
+            if (game.player.containerMenu.getCarried().isEmpty()) {
+                input(game, 18, ContainerInput.PICKUP);
+            }
+        }),
+        new Step("output", 450, game -> input(game, 1, 1, ContainerInput.PICKUP)),
+        new Step("", 250, game -> {}),
     };
 
     // The game's own Escape code goes through Screen.keyPressed -> onClose, which is where GUI Tween starts its close animation.

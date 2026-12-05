@@ -126,6 +126,7 @@ bindings = [
 id = "slot_begin"
 target = "horizon_client::game::inventory_slots::Game<'_>::draw_slot_item"
 kind = "HEAD"
+cancellable = true
 helper = "src/mixins/slot_begin.rs"
 bindings = [
     { name = "game", ty = "&Game<'_>", value = "self" },

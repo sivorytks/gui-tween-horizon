@@ -3,8 +3,9 @@
 //!
 //! Upstream reacts to the click packet it sends; Horizon exposes no such hook, so the port compares the slot
 //! contents of two consecutive frames and classifies the change the same way upstream classifies the click:
-//! PICKUP (one slot changed together with the carried stack), QUICK_CRAFT (several slots filled from the carried
-//! stack), QUICK_MOVE (one source slot emptied into others) and SWAP (two slots exchanged).
+//! PICKUP (one slot changed together with the carried stack), PICKUP_ALL (double-click collected matching
+//! stacks into the carried stack), QUICK_CRAFT (several slots filled from the carried stack), QUICK_MOVE
+//! (one source slot emptied into others) and SWAP (two slots exchanged).
 
 use crate::ease::{Ease, punch, shake_with, tween};
 use crate::settings::ItemMotion;
@@ -14,18 +15,32 @@ use std::collections::HashMap;
 pub type Content<K> = Option<(K, u32)>;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Change {
+pub enum Change<K> {
     Pickup(usize),
     Quick(usize),
-    Move { from: usize, to: usize },
+    /// A stack flew from `from` to `to` while `to` visually retains `dest_before` until arrival.
+    Move {
+        from: usize,
+        to: usize,
+        stack: (K, u32),
+        dest_before: Content<K>,
+        is_swap: bool,
+    },
+    /// Double-click collect (`PICKUP_ALL`): matching items flew from `from` to the cursor.
+    PickupAll {
+        from: usize,
+        stack: (K, u32),
+    },
 }
 
 /// Classifies the difference between two frames. `before`/`after` map slot ids to contents.
-pub fn classify<K: PartialEq>(
+pub fn classify<K: Clone + PartialEq>(
     before: &HashMap<usize, Content<K>>,
     after: &HashMap<usize, Content<K>>,
+    carried_before: &Content<K>,
+    carried_after: &Content<K>,
     carried_changed: bool,
-) -> Vec<Change> {
+) -> Vec<Change<K>> {
     let mut changed: Vec<usize> = after
         .keys()
         .filter(|s| before.get(s).is_some_and(|b| b != &after[s]))
@@ -62,6 +77,41 @@ pub fn classify<K: PartialEq>(
         .collect();
     // The carried stack and the slots can update in different frames, so the caller reports a recent change.
     if carried_changed {
+        // PICKUP_ALL (double-click collect to cursor): carried gained count of `k`, and one or more slots
+        // lost items of `k` (never gained). Distinguishes from a single-click pickup of one slot: a single
+        // click while already carrying `k` places into the slot (slot gains), whereas PICKUP_ALL pulls into
+        // the cursor (carried count grows from c0 > 0, or >= 2 slots lose `k` simultaneously).
+        if gained.is_empty()
+            && !lost.is_empty()
+            && let Some((ck, c_after)) = carried_after.as_ref()
+        {
+            let grew_existing = carried_before
+                .as_ref()
+                .is_some_and(|(bk, c_before)| bk == ck && *c_after > *c_before);
+            let multi_source = lost.len() >= 2 && *c_after > 0;
+            if (grew_existing || multi_source)
+                && lost.iter().all(|&s| kind(get(before, s)) == Some(ck))
+            {
+                let mut out = Vec::new();
+                for &s in &lost {
+                    let b_cnt = count(get(before, s));
+                    let a_cnt = if kind(get(after, s)) == Some(ck) {
+                        count(get(after, s))
+                    } else {
+                        0
+                    };
+                    if b_cnt > a_cnt {
+                        out.push(Change::PickupAll {
+                            from: s,
+                            stack: (ck.clone(), b_cnt - a_cnt),
+                        });
+                    }
+                }
+                if !out.is_empty() {
+                    return out;
+                }
+            }
+        }
         // QUICK_CRAFT: the carried stack was spread over several slots.
         if gained.len() >= 2 && lost.is_empty() {
             return gained.into_iter().map(Change::Quick).collect();
@@ -77,11 +127,24 @@ pub fn classify<K: PartialEq>(
         let (x, y) = (changed[0], changed[1]);
         if get(before, x) == get(after, y) && get(before, y) == get(after, x) {
             let mut out = Vec::new();
-            if get(before, x).is_some() {
-                out.push(Change::Move { from: x, to: y });
+            if let Some(sx) = get(before, x) {
+                out.push(Change::Move {
+                    from: x,
+                    to: y,
+                    stack: sx.clone(),
+                    // Upstream sets SWAP destination fake items to empty (no finish punch on landing).
+                    dest_before: None,
+                    is_swap: true,
+                });
             }
-            if get(before, y).is_some() {
-                out.push(Change::Move { from: y, to: x });
+            if let Some(sy) = get(before, y) {
+                out.push(Change::Move {
+                    from: y,
+                    to: x,
+                    stack: sy.clone(),
+                    dest_before: None,
+                    is_swap: true,
+                });
             }
             return out;
         }
@@ -89,15 +152,33 @@ pub fn classify<K: PartialEq>(
     // QUICK_MOVE: one source lost items of the kind the destinations gained.
     if lost.len() == 1 && !gained.is_empty() {
         let from = lost[0];
-        let src = kind(get(before, from));
+        let Some((src_k, _)) = get(before, from) else {
+            return Vec::new();
+        };
         if gained
             .iter()
-            .all(|&s| kind(get(after, s)) == src && s != from)
+            .all(|&s| kind(get(after, s)) == Some(src_k) && s != from)
         {
-            return gained
-                .into_iter()
-                .map(|to| Change::Move { from, to })
-                .collect();
+            let mut out = Vec::new();
+            for to in gained {
+                let before_cnt = if kind(get(before, to)) == Some(src_k) {
+                    count(get(before, to))
+                } else {
+                    0
+                };
+                let after_cnt = count(get(after, to));
+                let moved = after_cnt.saturating_sub(before_cnt);
+                if moved > 0 {
+                    out.push(Change::Move {
+                        from,
+                        to,
+                        stack: (src_k.clone(), moved),
+                        dest_before: get(before, to).cloned(),
+                        is_swap: false,
+                    });
+                }
+            }
+            return out;
         }
     }
     Vec::new()
@@ -108,18 +189,48 @@ enum Anim {
     Pickup(f32),
     Quick(f32),
     Finish(f32),
-    /// Flight from a slot position to this slot, then a finish punch.
-    Move {
-        from: (f32, f32),
-        tick: f32,
-    },
 }
 
-/// Running per-slot animations, advanced in game ticks.
-#[derive(Default, Debug)]
-pub struct SlotMotion {
+#[derive(Clone, Debug, PartialEq)]
+struct Flight<K> {
+    from_slot: usize,
+    /// `None` means the flight targets the cursor (`PICKUP_ALL`).
+    to_slot: Option<usize>,
+    stack: (K, u32),
+    tick: f32,
+    rewind: bool,
+}
+
+impl<K> Flight<K> {
+    fn arrival(&self) -> Option<usize> {
+        if self.rewind {
+            Some(self.from_slot)
+        } else {
+            self.to_slot
+        }
+    }
+}
+
+/// Running per-slot animations, flying copies and destination fake items, advanced in game ticks.
+#[derive(Debug)]
+pub struct SlotMotion<K> {
     anims: HashMap<usize, Anim>,
+    flights: Vec<Flight<K>>,
+    /// Destination slots whose visual contents are frozen to their pre-arrival stack (or `None` = empty)
+    /// while flights are still en route to them (upstream `ContainerItemTween.fakeItems`).
+    fake_items: HashMap<usize, Content<K>>,
     same_tick: f32,
+}
+
+impl<K> Default for SlotMotion<K> {
+    fn default() -> Self {
+        Self {
+            anims: HashMap::new(),
+            flights: Vec::new(),
+            fake_items: HashMap::new(),
+            same_tick: 0.0,
+        }
+    }
 }
 
 /// Transform of one slot's item: uniform scale about its centre and a translation in GUI pixels.
@@ -136,48 +247,103 @@ impl SlotFx {
     };
 }
 
-impl SlotMotion {
+impl<K: Clone + PartialEq> SlotMotion<K> {
     pub fn clear(&mut self) {
         self.anims.clear();
+        self.flights.clear();
+        self.fake_items.clear();
         self.same_tick = 0.0;
     }
 
     pub fn is_idle(&self) -> bool {
-        self.anims.is_empty()
+        self.anims.is_empty() && self.flights.is_empty() && self.fake_items.is_empty()
     }
 
-    /// Starts animations for classified changes. `pos` gives the top-left of a slot in GUI pixels.
-    pub fn start(
-        &mut self,
-        changes: &[Change],
-        cfg: &ItemMotion,
-        pos: impl Fn(usize) -> Option<(f32, f32)>,
-    ) {
+    pub fn has_flights(&self) -> bool {
+        !self.flights.is_empty()
+    }
+
+    /// If `slot` currently holds a visual fake item while flights are arriving, returns `Some(&content)`
+    /// (`&None` means draw empty; `&Some((k, n))` means draw the old stack).
+    pub fn fake_item(&self, slot: usize) -> Option<&Content<K>> {
+        self.fake_items.get(&slot)
+    }
+
+    /// Starts animations for classified changes.
+    pub fn start(&mut self, changes: &[Change<K>], cfg: &ItemMotion) {
+        // Handle SWAP mid-flight rewind (upstream `ContainerItemTween.swapMoveTween`).
+        if cfg.move_item
+            && !changes.is_empty()
+            && changes
+                .iter()
+                .all(|c| matches!(c, Change::Move { is_swap: true, .. }))
+        {
+            let (slot1, slot2) = match &changes[0] {
+                Change::Move { from, to, .. } => (*from, *to),
+                _ => unreachable!(),
+            };
+            let mut rewound_any = false;
+            for f in &mut self.flights {
+                if (f.from_slot == slot1 && f.to_slot == Some(slot2))
+                    || (f.from_slot == slot2 && f.to_slot == Some(slot1))
+                {
+                    f.rewind = !f.rewind;
+                    rewound_any = true;
+                }
+            }
+            if rewound_any {
+                self.fake_items.entry(slot1).or_insert(None);
+                self.fake_items.entry(slot2).or_insert(None);
+                return;
+            }
+        }
         for c in changes {
-            match *c {
+            match c {
                 Change::Pickup(s) if cfg.pickup => {
-                    self.anims.insert(s, Anim::Pickup(0.0));
+                    self.anims.insert(*s, Anim::Pickup(0.0));
                 }
                 Change::Quick(s) if cfg.quick => {
-                    self.anims.insert(s, Anim::Quick(0.0));
+                    self.anims.insert(*s, Anim::Quick(0.0));
                 }
-                Change::Move { from, to } if cfg.move_item => {
-                    if let (Some(a), Some(b)) = (pos(from), pos(to)) {
-                        self.anims.insert(
-                            to,
-                            Anim::Move {
-                                from: (a.0 - b.0, a.1 - b.1),
-                                tick: 0.0,
-                            },
-                        );
+                Change::Move {
+                    from,
+                    to,
+                    stack,
+                    dest_before,
+                    is_swap,
+                } if cfg.move_item => {
+                    if *is_swap {
+                        self.flights
+                            .retain(|f| !(f.from_slot == *from && f.to_slot == Some(*to)));
+                        self.fake_items.remove(to);
                     }
+                    self.flights.push(Flight {
+                        from_slot: *from,
+                        to_slot: Some(*to),
+                        stack: stack.clone(),
+                        tick: 0.0,
+                        rewind: false,
+                    });
+                    self.fake_items
+                        .entry(*to)
+                        .or_insert_with(|| dest_before.clone());
+                }
+                Change::PickupAll { from, stack } if cfg.move_item => {
+                    self.flights.push(Flight {
+                        from_slot: *from,
+                        to_slot: None,
+                        stack: stack.clone(),
+                        tick: 0.0,
+                        rewind: false,
+                    });
                 }
                 _ => {}
             }
         }
     }
 
-    /// Advances every animation by `dt` ticks; a finished flight turns into a finish punch.
+    /// Advances every animation and flight by `dt` ticks; finished flights update or release fake items
+    /// and play the finish punch when landing onto a non-empty fake stack (upstream `ContainerItemTween`).
     pub fn advance(&mut self, dt: f32, cfg: &ItemMotion) {
         self.anims.retain(|_, a| match a {
             Anim::Pickup(t) => {
@@ -192,17 +358,78 @@ impl SlotMotion {
                 *t += dt;
                 *t < cfg.finish_duration
             }
-            Anim::Move { tick, .. } => {
-                *tick += dt;
-                if *tick >= cfg.move_duration {
-                    if !cfg.finish {
-                        return false;
-                    }
-                    *a = Anim::Finish(0.0);
-                }
-                true
-            }
         });
+        let mut finished = Vec::new();
+        let mut i = 0;
+        while i < self.flights.len() {
+            let f = &mut self.flights[i];
+            f.tick += if f.rewind { -dt } else { dt };
+            let done = if f.rewind {
+                f.tick <= 0.0
+            } else {
+                f.tick >= cfg.move_duration
+            };
+            if done {
+                finished.push(self.flights.swap_remove(i));
+            } else {
+                i += 1;
+            }
+        }
+        for f in finished {
+            let arrival = f.arrival();
+            if let Some(arr) = arrival {
+                // Upstream triggers finish punch only when the destination already held a non-empty stack.
+                if cfg.finish && self.fake_items.get(&arr).is_some_and(|fake| fake.is_some()) {
+                    self.anims.entry(arr).or_insert(Anim::Finish(0.0));
+                }
+                // Accumulate arrived count into the fake item in case more flights are still en route.
+                if let Some(Some((_, cnt))) = self.fake_items.get_mut(&arr) {
+                    *cnt = cnt.saturating_add(f.stack.1);
+                }
+            }
+            if let Some(to) = f.to_slot
+                && !self.has_flight_arriving_at(to)
+            {
+                self.fake_items.remove(&to);
+            }
+            if let Some(arr) = arrival
+                && !self.has_flight_arriving_at(arr)
+            {
+                self.fake_items.remove(&arr);
+            }
+        }
+    }
+
+    fn has_flight_arriving_at(&self, slot: usize) -> bool {
+        self.flights.iter().any(|f| f.arrival() == Some(slot))
+    }
+
+    /// Current screen-space positions (truncated to integer GUI px, like upstream) and stacks of all
+    /// active flying items. `cursor_target` is the target top-left for `PICKUP_ALL` flights.
+    pub fn flying_items(
+        &self,
+        cfg: &ItemMotion,
+        pos: impl Fn(usize) -> Option<(f32, f32)>,
+        cursor_target: (f32, f32),
+    ) -> Vec<((f32, f32), (K, u32))> {
+        if !cfg.move_item || self.flights.is_empty() {
+            return Vec::new();
+        }
+        let dur = cfg.move_duration.max(0.0001);
+        let mut out = Vec::with_capacity(self.flights.len());
+        for f in &self.flights {
+            let Some(from) = pos(f.from_slot) else {
+                continue;
+            };
+            let Some(to) = f.to_slot.map_or(Some(cursor_target), &pos) else {
+                continue;
+            };
+            let p = (f.tick / dur).clamp(0.0, 1.0);
+            let x = tween(from.0, to.0, p, cfg.move_ease).trunc();
+            let y = tween(from.1, to.1, p, cfg.move_ease).trunc();
+            out.push(((x, y), f.stack.clone()));
+        }
+        out
     }
 
     /// Advances the same-item cycle while the carried stack stays the same (`renderContentsBefore`).
@@ -237,14 +464,6 @@ impl SlotMotion {
             Some(Anim::Finish(t)) => {
                 fx.scale = punch(cfg.finish_strength, 1, t / cfg.finish_duration.max(0.0001));
             }
-            Some(Anim::Move { from, tick }) => {
-                let p = tick / cfg.move_duration.max(0.0001);
-                // Upstream draws the flying copy at integer positions.
-                fx.offset = (
-                    tween(from.0, 0.0, p, cfg.move_ease).trunc(),
-                    tween(from.1, 0.0, p, cfg.move_ease).trunc(),
-                );
-            }
             None => {}
         }
         if cfg.same_item && same_item {
@@ -270,12 +489,27 @@ mod tests {
     }
 
     #[test]
-    fn shift_click_moves() {
-        let b = m(&[(0, Some((1, 64))), (9, None), (10, None)]);
-        let a = m(&[(0, None), (9, Some((1, 64))), (10, None)]);
+    fn shift_click_into_empty_vs_existing_stack() {
+        let b = m(&[(0, Some((1, 20))), (9, Some((1, 10))), (10, None)]);
+        let a = m(&[(0, None), (9, Some((1, 20))), (10, Some((1, 10)))]);
         assert_eq!(
-            classify(&b, &a, false),
-            vec![Change::Move { from: 0, to: 9 }]
+            classify(&b, &a, &None, &None, false),
+            vec![
+                Change::Move {
+                    from: 0,
+                    to: 9,
+                    stack: (1, 10),
+                    dest_before: Some((1, 10)),
+                    is_swap: false,
+                },
+                Change::Move {
+                    from: 0,
+                    to: 10,
+                    stack: (1, 10),
+                    dest_before: None,
+                    is_swap: false,
+                },
+            ]
         );
     }
 
@@ -284,50 +518,149 @@ mod tests {
         let b = m(&[(0, None), (1, None)]);
         let one = m(&[(0, Some((1, 64))), (1, None)]);
         assert_eq!(
-            classify(&b, &one, true),
+            classify(&b, &one, &Some((1, 64)), &None, true),
             vec![Change::Pickup(0)]
         );
         let two = m(&[(0, Some((1, 32))), (1, Some((1, 32)))]);
         assert_eq!(
-            classify(&b, &two, true),
+            classify(&b, &two, &Some((1, 64)), &None, true),
             vec![Change::Quick(0), Change::Quick(1)]
         );
-        // Taking the whole stack leaves the slot empty: no pickup animation (upstream checks the slot after).
-        assert!(classify(&one, &b, true).is_empty());
+        // Taking the whole stack from empty hand leaves the slot empty: not PICKUP_ALL, no pickup pulse.
+        assert!(classify(&one, &b, &None, &Some((1, 64)), true).is_empty());
     }
 
     #[test]
-    fn swap_moves_both_ways() {
-        let b = m(&[(0, Some((1, 5))), (5, Some((2, 1)))]);
-        let a = m(&[(0, Some((2, 1))), (5, Some((1, 5)))]);
+    fn double_click_collect_is_pickup_all() {
+        let b = m(&[(0, Some((1, 10))), (1, Some((1, 15))), (2, Some((2, 5)))]);
+        let a = m(&[(0, None), (1, None), (2, Some((2, 5)))]);
+        // Already carrying 5 of kind 1, double-click collects 10 + 15 = 25 into cursor (total 30).
         assert_eq!(
-            classify(&b, &a, false),
+            classify(&b, &a, &Some((1, 5)), &Some((1, 30)), true),
             vec![
-                Change::Move { from: 0, to: 5 },
-                Change::Move { from: 5, to: 0 }
+                Change::PickupAll {
+                    from: 0,
+                    stack: (1, 10),
+                },
+                Change::PickupAll {
+                    from: 1,
+                    stack: (1, 15),
+                },
             ]
+        );
+        // Single-slot collect while already carrying the same kind also classifies as PICKUP_ALL.
+        let b1 = m(&[(0, Some((1, 10))), (2, Some((2, 5)))]);
+        let a1 = m(&[(0, None), (2, Some((2, 5)))]);
+        assert_eq!(
+            classify(&b1, &a1, &Some((1, 5)), &Some((1, 15)), true),
+            vec![Change::PickupAll {
+                from: 0,
+                stack: (1, 10),
+            }]
         );
     }
 
     #[test]
-    fn flight_ends_in_finish_punch() {
+    fn swap_moves_both_ways_and_rewinds_mid_flight() {
+        let cfg = ItemMotion::default();
+        let b = m(&[(0, Some((1, 5))), (5, Some((2, 1)))]);
+        let a = m(&[(0, Some((2, 1))), (5, Some((1, 5)))]);
+        let changes = classify(&b, &a, &None, &None, false);
+        assert_eq!(
+            changes,
+            vec![
+                Change::Move {
+                    from: 0,
+                    to: 5,
+                    stack: (1, 5),
+                    dest_before: None,
+                    is_swap: true,
+                },
+                Change::Move {
+                    from: 5,
+                    to: 0,
+                    stack: (2, 1),
+                    dest_before: None,
+                    is_swap: true,
+                },
+            ]
+        );
+        let mut s = SlotMotion::default();
+        s.start(&changes, &cfg);
+        assert_eq!(s.fake_item(0), Some(&None));
+        assert_eq!(s.fake_item(5), Some(&None));
+        s.advance(2.0, &cfg);
+        // Swapping back mid-flight reverses the existing flights instead of spawning new ones.
+        let back = classify(&a, &b, &None, &None, false);
+        s.start(&back, &cfg);
+        s.advance(2.0, &cfg);
+        assert!(s.is_idle());
+    }
+
+    #[test]
+    fn fake_item_holds_old_stack_and_punches_only_when_non_empty() {
         let cfg = ItemMotion::default();
         let mut s = SlotMotion::default();
-        s.start(&[Change::Move { from: 0, to: 9 }], &cfg, |i| {
-            Some((i as f32 * 18.0, 0.0))
-        });
-        let fx = s.fx(9, false, 1.2, &cfg);
-        assert_eq!(fx.offset, (-162.0, 0.0));
+        s.start(
+            &[
+                Change::Move {
+                    from: 0,
+                    to: 9,
+                    stack: (1_u8, 10),
+                    dest_before: Some((1, 5)),
+                    is_swap: false,
+                },
+                Change::Move {
+                    from: 0,
+                    to: 10,
+                    stack: (1_u8, 10),
+                    dest_before: None,
+                    is_swap: false,
+                },
+            ],
+            &cfg,
+        );
+        // While flying, slot 9 shows its old stack (5) and slot 10 stays empty.
+        assert_eq!(s.fake_item(9), Some(&Some((1, 5))));
+        assert_eq!(s.fake_item(10), Some(&None));
+        let flying = s.flying_items(&cfg, |i| Some((i as f32 * 18.0, 0.0)), (0.0, 0.0));
+        assert_eq!(flying.len(), 2);
+        assert_eq!(flying[0], ((0.0, 0.0), (1, 10)));
+        // On arrival: fake items clear; slot 9 (non-empty before) gets finish punch, slot 10 (empty) does not.
         s.advance(cfg.move_duration, &cfg);
-        assert_eq!(s.fx(9, false, 1.2, &cfg).offset, (0.0, 0.0));
+        assert_eq!(s.fake_item(9), None);
+        assert_eq!(s.fake_item(10), None);
+        s.advance(1.0, &cfg);
+        assert_ne!(s.fx(9, false, 1.2, &cfg).scale, 1.0);
+        assert_eq!(s.fx(10, false, 1.2, &cfg).scale, 1.0);
         s.advance(cfg.finish_duration, &cfg);
+        assert!(s.is_idle());
+    }
+
+    #[test]
+    fn pickup_all_flies_toward_cursor() {
+        let cfg = ItemMotion::default();
+        let mut s = SlotMotion::default();
+        s.start(
+            &[Change::PickupAll {
+                from: 2,
+                stack: (1_u8, 16),
+            }],
+            &cfg,
+        );
+        let at0 = s.flying_items(&cfg, |_| Some((100.0, 200.0)), (200.0, 100.0));
+        assert_eq!(at0, vec![((100.0, 200.0), (1, 16))]);
+        s.advance(cfg.move_duration / 2.0, &cfg);
+        let mid = s.flying_items(&cfg, |_| Some((100.0, 200.0)), (200.0, 100.0));
+        assert_eq!(mid, vec![((150.0, 150.0), (1, 16))]);
+        s.advance(cfg.move_duration / 2.0, &cfg);
         assert!(s.is_idle());
     }
 
     #[test]
     fn same_item_shakes_only_inside_its_window() {
         let cfg = ItemMotion::default();
-        let mut s = SlotMotion::default();
+        let mut s: SlotMotion<u8> = SlotMotion::default();
         s.advance_same_item(true, false, cfg.same_item_delay + 2.5, &cfg);
         assert_ne!(s.fx(3, true, 1.2, &cfg).offset, (0.0, 0.0));
         assert_eq!(s.fx(3, false, 1.2, &cfg).offset, (0.0, 0.0));

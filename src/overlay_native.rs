@@ -4,7 +4,7 @@
 use super::{Game, Screen, gui_tween_host};
 use crate::game::chat::ChatExit;
 use gui_tween_core::{
-    ease::{Ease, shake, tween_timed},
+    ease::{shake, tween_timed},
     settings::{self, OverlaySettings},
 };
 use horizon_client::{
@@ -58,8 +58,8 @@ fn panel_ticks(game: &Game<'_>) -> f32 {
 
 fn panel_pose(tick: f32, s: OverlaySettings) -> (f32, f32) {
     (
-        tween_timed(12.0, 0.0, tick, s.chat_move, Ease::InOutSine),
-        tween_timed(0.01, 1.0, tick, s.chat_fade, Ease::InOutSine),
+        tween_timed(12.0, 0.0, tick, s.chat_move, s.chat_move_ease),
+        tween_timed(0.01, 1.0, tick, s.chat_fade, s.chat_fade_ease),
     )
 }
 
@@ -178,9 +178,15 @@ pub fn message_begin(game: &mut Game<'_>, batch: &HudBatch, offset: [f32; 2]) {
                 0.0,
                 elapsed,
                 s.overlay.message_move,
-                Ease::InOutSine,
+                s.overlay.message_move_ease,
             ),
-            alpha: tween_timed(0.0, 1.0, elapsed, s.overlay.message_fade, Ease::InOutSine),
+            alpha: tween_timed(
+                0.0,
+                1.0,
+                elapsed,
+                s.overlay.message_fade,
+                s.overlay.message_fade_ease,
+            ),
         });
     });
 }
@@ -239,8 +245,14 @@ thread_local! { static BARS: RefCell<Vec<TrackedBar>> = const { RefCell::new(Vec
 fn boss_pose(entry: &TrackedBar, now: f32, s: OverlaySettings) -> (f32, f32, [f32; 2]) {
     let (scale, alpha) = if let Some(removed) = entry.removed {
         (
-            tween_timed(1.0, 0.0, now - removed, s.boss_hide_move, Ease::InOutSine),
-            tween_timed(1.0, 0.0, now - removed, s.boss_hide_fade, Ease::InOutSine),
+            tween_timed(1.0, 0.0, now - removed, s.boss_hide_move, s.boss_hide_ease),
+            tween_timed(
+                1.0,
+                0.0,
+                now - removed,
+                s.boss_hide_fade,
+                s.boss_hide_fade_ease,
+            ),
         )
     } else if s.boss_show {
         (
@@ -249,14 +261,14 @@ fn boss_pose(entry: &TrackedBar, now: f32, s: OverlaySettings) -> (f32, f32, [f3
                 1.0,
                 now - entry.appeared,
                 s.boss_show_move,
-                Ease::InOutSine,
+                s.boss_show_ease,
             ),
             tween_timed(
                 0.0,
                 1.0,
                 now - entry.appeared,
                 s.boss_show_fade,
-                Ease::InOutSine,
+                s.boss_show_fade_ease,
             ),
         )
     } else {
@@ -321,6 +333,7 @@ pub fn draw_boss_bars(game: &Game<'_>, batch: &mut HudBatch) -> bool {
                 return true;
             }
             let started = *entry.removed.get_or_insert(now);
+            entry.hurt = None;
             s.overlay.boss_hide
                 && now - started < s.overlay.boss_hide_move.max(s.overlay.boss_hide_fade)
         });

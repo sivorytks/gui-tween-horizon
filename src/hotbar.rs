@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! HUD motion from GUI Tween's HotbarChangeListener, AttackTween and UseTween.
 
-use crate::ease::{Ease, punch, shake, tween_timed};
+use crate::ease::{punch, shake, tween_timed};
+use crate::settings::HudParams;
 use std::f32::consts::{FRAC_PI_2, TAU};
 
 #[derive(Debug, Default)]
@@ -23,30 +24,43 @@ struct Zoom {
 }
 
 impl Zoom {
-    fn advance(&mut self, dt: f32) -> bool {
+    fn advance(&mut self, dt: f32, cfg: &HudParams) -> bool {
         self.tick += if self.rewind { -dt } else { dt };
         if self.shrinking {
             if self.rewind && self.tick <= 0.0 {
                 self.tick = 0.0;
                 self.rewind = false;
             }
-            self.tick < 2.0
+            self.tick < cfg.zoom_out_duration
         } else if self.rewind {
             self.tick > 0.0
         } else {
-            if self.tick >= 8.0 {
-                self.tick -= 8.0;
+            if self.tick >= cfg.zoom_in_duration {
+                self.tick -= cfg.zoom_in_duration;
                 self.shrinking = true;
+                return self.tick < cfg.zoom_out_duration;
             }
             true
         }
     }
 
-    fn scale(self) -> f32 {
+    fn scale(self, cfg: &HudParams) -> f32 {
         if self.shrinking {
-            tween_timed(1.4, 1.0, self.tick, 2.0, Ease::OutQuart)
+            tween_timed(
+                cfg.zoom_scale,
+                1.0,
+                self.tick,
+                cfg.zoom_out_duration,
+                cfg.zoom_out_ease,
+            )
         } else {
-            tween_timed(1.0, 1.4, self.tick, 8.0, Ease::OutQuint)
+            tween_timed(
+                1.0,
+                cfg.zoom_scale,
+                self.tick,
+                cfg.zoom_in_duration,
+                cfg.zoom_in_ease,
+            )
         }
     }
 }
@@ -81,39 +95,55 @@ impl Hotbar {
         self.has_item = has_item;
     }
 
-    pub fn advance_zoom(&mut self, dt: f32) {
+    pub fn advance_zoom(&mut self, dt: f32, cfg: &HudParams) {
         for zoom in &mut self.zooms {
             if let Some(active) = zoom
-                && !active.advance(dt)
+                && !active.advance(dt, cfg)
             {
                 *zoom = None;
             }
         }
     }
 
-    pub fn zoom(&self, slot: usize) -> f32 {
+    pub fn zoom(&self, slot: usize, cfg: &HudParams) -> f32 {
         self.zooms
             .get(slot)
             .copied()
             .flatten()
-            .map_or(1.0, Zoom::scale)
+            .map_or(1.0, |z| z.scale(cfg))
     }
 
-    pub fn name(&self, now: f32) -> (f32, f32) {
-        let elapsed = self.name_started.map_or(6.0, |t| now - t);
+    pub fn name(&self, now: f32, cfg: &HudParams) -> (f32, f32) {
+        let done = cfg.name_move_duration.max(cfg.name_alpha_duration);
+        let elapsed = self.name_started.map_or(done, |t| now - t);
         (
-            tween_timed(5.0, 0.0, elapsed, 4.0, Ease::InOutSine),
-            tween_timed(0.0, 1.0, elapsed, 6.0, Ease::InOutSine),
+            tween_timed(
+                cfg.name_move_y,
+                0.0,
+                elapsed,
+                cfg.name_move_duration,
+                cfg.name_move_ease,
+            ),
+            tween_timed(
+                0.0,
+                1.0,
+                elapsed,
+                cfg.name_alpha_duration,
+                cfg.name_alpha_ease,
+            ),
         )
     }
 
-    pub fn lack(&self, now: f32) -> [f32; 2] {
+    pub fn lack(&self, now: f32, cfg: &HudParams) -> [f32; 2] {
         self.lack_started.map_or([0.0; 2], |start| {
             let time = now - start;
-            if time >= 8.0 {
+            if time >= cfg.lack_duration {
                 [0.0; 2]
             } else {
-                [shake(0, time, 8.0, 3.0), shake(1, time, 8.0, 3.0)]
+                [
+                    shake(0, time, cfg.lack_duration, cfg.lack_shake_strength),
+                    shake(1, time, cfg.lack_duration, cfg.lack_shake_strength),
+                ]
             }
         })
     }
@@ -176,19 +206,19 @@ impl Hotbar {
         }
     }
 
-    pub fn item_motion(&self, slot: usize) -> (f32, f32) {
+    pub fn item_motion(&self, slot: usize, cfg: &HudParams) -> (f32, f32) {
         let angle = self
             .attack
             .filter(|(active, _)| *active == slot)
-            .map_or(0.0, |(_, elapsed)| 15.0 * elapsed.sin());
+            .map_or(0.0, |(_, elapsed)| cfg.attack_max_angle * elapsed.sin());
         let scale = self
             .using
             .filter(|active| active.slot == slot)
             .map_or(1.0, |active| {
                 if active.pulse {
-                    punch(0.2, 1, active.ticks / 4.0)
+                    punch(cfg.use_strength, 1, active.ticks / 4.0)
                 } else {
-                    1.0 + 0.2 * (active.ticks * FRAC_PI_2).sin()
+                    1.0 + cfg.use_strength * (active.ticks * FRAC_PI_2).sin()
                 }
             });
         (scale, angle)
@@ -222,56 +252,79 @@ mod tests {
 
     #[test]
     fn changing_slots_restarts_zoom_and_name_without_shaking() {
+        let cfg = HudParams::default();
         let mut hud = Hotbar::default();
         hud.select(0, true, 0.0, false);
-        assert_eq!(hud.name(0.0), (0.0, 1.0));
-        hud.advance_zoom(8.0);
-        assert_eq!(hud.zoom(0), 1.4);
+        assert_eq!(hud.name(0.0, &cfg), (0.0, 1.0));
+        hud.advance_zoom(8.0, &cfg);
+        assert_eq!(hud.zoom(0, &cfg), 1.4);
         hud.select(1, false, 9.0, false);
-        assert_eq!(hud.zoom(0), 1.0);
-        assert_eq!(hud.name(9.0), (5.0, 0.0));
-        assert_eq!(hud.lack(10.0), [0.0; 2]);
+        assert_eq!(hud.zoom(0, &cfg), 1.0);
+        assert_eq!(hud.name(9.0, &cfg), (5.0, 0.0));
+        assert_eq!(hud.lack(10.0, &cfg), [0.0; 2]);
     }
 
     #[test]
     fn losing_the_last_item_shakes_once() {
+        let cfg = HudParams::default();
         let mut hud = Hotbar::default();
         hud.select(0, true, 0.0, false);
         hud.select(0, false, 1.0, false);
-        assert_ne!(hud.lack(2.0), [0.0; 2]);
+        assert_ne!(hud.lack(2.0, &cfg), [0.0; 2]);
         hud.select(0, false, 9.0, false);
-        assert_eq!(hud.lack(9.0), [0.0; 2]);
+        assert_eq!(hud.lack(9.0, &cfg), [0.0; 2]);
     }
 
     #[test]
     fn rapid_reselection_reverses_the_current_stage_without_a_jump() {
+        let cfg = HudParams::default();
         let mut hud = Hotbar::default();
         hud.select(0, true, 0.0, true);
-        hud.advance_zoom(4.0);
-        let scale = hud.zoom(0);
+        hud.advance_zoom(4.0, &cfg);
+        let scale = hud.zoom(0, &cfg);
         hud.select(1, true, 4.0, true);
-        assert_eq!(hud.zoom(0), scale);
-        hud.advance_zoom(1.0);
-        let rewound = hud.zoom(0);
+        assert_eq!(hud.zoom(0, &cfg), scale);
+        hud.advance_zoom(1.0, &cfg);
+        let rewound = hud.zoom(0, &cfg);
         assert!(rewound < scale);
         hud.select(0, true, 5.0, true);
-        assert_eq!(hud.zoom(0), rewound);
-        hud.advance_zoom(6.0);
+        assert_eq!(hud.zoom(0, &cfg), rewound);
+        hud.advance_zoom(6.0, &cfg);
         hud.select(1, true, 11.0, true);
         hud.select(0, true, 11.0, true);
-        hud.advance_zoom(1.0);
-        assert_eq!(hud.zoom(0), 1.4);
+        hud.advance_zoom(1.0, &cfg);
+        assert_eq!(hud.zoom(0, &cfg), 1.4);
     }
 
     #[test]
     fn held_use_stays_at_the_peak_and_releases() {
+        let cfg = HudParams::default();
         let mut hud = Hotbar::default();
         hud.advance(2.0, Some((9, false)));
-        assert!((hud.item_motion(9).0 - 1.2).abs() < 0.001);
-        assert_eq!(hud.item_motion(0).0, 1.0);
+        assert!((hud.item_motion(9, &cfg).0 - 1.2).abs() < 0.001);
+        assert_eq!(hud.item_motion(0, &cfg).0, 1.0);
         hud.advance(2.0, Some((9, false)));
-        assert!((hud.item_motion(9).0 - 1.2).abs() < 0.001);
+        assert!((hud.item_motion(9, &cfg).0 - 1.2).abs() < 0.001);
         hud.advance(4.0, None);
-        assert_eq!(hud.item_motion(9).0, 1.0);
+        assert_eq!(hud.item_motion(9, &cfg).0, 1.0);
+    }
+
+    #[test]
+    fn custom_hud_params_scale_and_angle() {
+        let cfg = HudParams {
+            zoom_scale: 1.8,
+            attack_max_angle: 30.0,
+            use_strength: 0.4,
+            ..HudParams::default()
+        };
+        let mut hud = Hotbar::default();
+        hud.select(0, true, 0.0, false);
+        hud.advance_zoom(8.0, &cfg);
+        assert_eq!(hud.zoom(0, &cfg), 1.8);
+        hud.attack(0);
+        hud.advance(FRAC_PI_2, Some((0, false)));
+        let (scale, angle) = hud.item_motion(0, &cfg);
+        assert!((scale - 1.4).abs() < 0.01);
+        assert!((angle - 30.0).abs() < 0.01);
     }
 }

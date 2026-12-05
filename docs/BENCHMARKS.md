@@ -86,3 +86,37 @@ method (upstream also returns input to the game at once while its close tween dr
 `scripts/bench.ps1` was not rerun on `alpha5-f`. The ghost close copies the window vertices once per frame only while an
 animated screen is open with `window_close` enabled (now off by default). A rerun with `-Candidate alpha5-f -Baseline alpha3-final -IncludeDisabled -Profile -Seed 574`
 is the next benchmark step.
+
+## 2026-12-05, alpha.5 final candidate (`alpha5-g`) benchmark and Ghost-buffer cost
+
+Command: `scripts/bench.ps1 -Candidate alpha5-g -Baseline alpha3-final -IncludeDisabled -Profile -Rounds 2 -Cycles 12 -Seed 574`. Raw rows in `target/bench-alpha5-g-20261205-160016.jsonl`.
+
+### Whole-process CPU (2 rounds x 12 cycles, seed 574)
+
+| Round | Variant | Build | Frames | CPU s | Process CPU ms/frame |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | mod (default, `window_close=false`) | `alpha5-g` | 1177 | 158.20 | 134.41 |
+| 1 | base (`alpha3-final`) | `alpha3-final` | 1177 | 118.86 | 100.98 |
+| 1 | off (`enable=false`) | `alpha5-g` | 1172 | 101.44 | 86.55 |
+| 2 | off (`enable=false`) | `alpha5-g` | 1173 | 175.22 | 149.38 |
+| 2 | base (`alpha3-final`) | `alpha3-final` | 1174 | 178.73 | 152.24 |
+| 2 | mod (default, `window_close=false`) | `alpha5-g` | 1176 | 95.53 | 81.23 |
+
+Whole-process CPU/frame means across the two balanced rounds: `alpha5-g` enabled 107.82 ms/frame, `alpha5-g` disabled 117.97 ms/frame, `alpha3-final` 126.61 ms/frame (dominated by background worker-thread variation, as in alpha.3).
+
+### Render thread and HUD span attribution (`.hzperf` profiles, 5 cycles, seed 574)
+
+An additional profiled pass ran `alpha5-g` with `window_close=true` (`target/profile-alpha5-g-ghost.hzperf`) to isolate the cost of recording and replaying the close Ghost buffer.
+
+| Build and mode | Profile file | Frames | Render thread CPU ms/frame | HUD span ms/frame | HUD delta vs disabled |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `alpha5-g` disabled (`enable=false`) | `profile-alpha5-g-b20261205-160016-1-off.hzperf` | 486 | 4.716 | 0.644 | baseline |
+| `alpha5-g` enabled (default, `window_close=false`) | `profile-alpha5-g-b20261205-160016-1-mod.hzperf` | 489 | 5.195 | 0.685 | +0.041 |
+| `alpha5-g` enabled + Ghost (`window_close=true`) | `profile-alpha5-g-ghost.hzperf` | 490 | 4.925 | 0.775 | +0.131 (+0.090 Ghost) |
+| `alpha3-final` enabled (old close path) | `profile-alpha3-final-b20261205-160016-1-base.hzperf` | 487 | 4.860 | 0.829 | +0.185 |
+
+With shipped defaults (`window_close=false`), `alpha5-g` adds only +0.041 ms/frame to the HUD span. Enabling the Ghost close buffer adds +0.090 ms/frame (0.775 ms/frame total), still below `alpha3-final` (0.829 ms/frame).
+
+### Close-to-control latency verification on `alpha5-g` (`scripts/measure-close.ps1`)
+
+5 fresh runs (`target/runs/alpha5-g-close/visual/close-latency.json`): `screen_closed_ms` and `pointer_grabbed_ms` 37-61 ms, `moving_ms` 37-79 ms (consistent with vanilla Horizon 46-55 ms / 67-92 ms; no control block regression).

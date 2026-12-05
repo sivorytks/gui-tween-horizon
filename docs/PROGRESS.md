@@ -91,3 +91,27 @@
 - Next command: `./scripts/parity/run-reference-items.ps1 -Scenario hud -Name java-hud-w -Width 960 -Height 540 -GuiScale 2 -MaxFps 60`
   then `./scripts/parity/capture-horizon.ps1 -Candidate alpha5-f -Name hud2 -Scenario hud -Fresh -Stop -Setting 'hud_zoom_rewind=true'`
   and `./scripts/parity/analyze-frames.ps1 -Scenario hud -Java target/java-ref/java-hud-w/frames -Horizon target/runs/alpha5-f-hud2/visual/frames -Out target/parity/hud-g`.
+
+## 2026-12-05 alpha.5 full timed parity, remaining features and benchmark, candidate `alpha5-g`
+
+- Built candidate `alpha5-g` (`native-0b14f8a-c54ae8c400fe`, 74 s); installable package `target/builds/alpha5-g/alpha5-g.hmod` (SHA256 `258EA7622D242E8A28DE6B12B50706C75474C309565AA341CD7E79BAE472E172`). Combined Smooth Scrolling build `alpha5-g-smooth` (`native-0b14f8a-712b066a8855`, 84 s).
+- Timed HUD parity (`target/parity/hud-g`, chat hidden): `java-hud-w` vs `alpha5-f-hud2`. Experience level (peak 40x19.5, undershoot 7.5x4.5, settled 10x6, 200 ms OutBack), armor equip (1.5->1.0 over 4 ticks) and removal shake (4 ticks), sword attack rotation (~314 ms, clockwise two-peak), bow use/release (+0.2 hold, -0.2 undershoot, 3-tick release), selected name and zoom rewind all match Java 3.4.2.
+- Timed overlays parity (`target/parity/overlays-g2`): `java-overlays-w2` vs `alpha5-f-overlays2`. Chat panel open/close, new message slide/fade, and boss bar show (10 ticks), hide (6 ticks) and hurt shake (after 100 ms lerp, 4 ticks) match Java 3.4.2. Cleared boss hurt state on removal (`BossHealthOverlayMixin`).
+- Timed container motion parity (`target/parity/motion-g` -> fixed in `target/parity/motion-g2`): added `motion` scenario (`move`, `swap`, `same`, `place`, `quick`, `output`) to `capture-horizon.ps1` and `analyze-frames.ps1`, and fixed three parity mismatches vs `java-motion-w`:
+  1. Flying items (`QUICK_MOVE`, `SWAP`, `PICKUP_ALL`) now render at `click_scale` (1.2x when hover enabled), matching Java `extractFloatingItem`.
+  2. Arrival punch (`enableFinish`) now triggers only when landing onto a non-empty destination stack (not empty slots or swaps), matching `ContainerItemTween`.
+  3. Placing a stack via single-frame move+click (`place`) clears hover on that slot so it shrinks to 1.0x cleanly instead of hovering to 1.2x.
+  4. Output slots now play upstream's `punch(0.3, 1, p)` "add" variant when the same item gains count.
+- Implemented remaining upstream features:
+  - `PICKUP_ALL` (double-click collect to cursor) via safe frame-to-frame slot diffing without mutating inventory.
+  - Destination fake item (`slot_begin` cancellable mixin + `SlotMotion::fake_items`) preserving old slot visuals until incoming flights land, plus mid-flight `SWAP` reversal.
+  - Debug window (`debug_window` toggle): red container screen id (`leftPos+12, topPos-10`, `-30` for creative) and red slot indices at `(x+1, y+1)`.
+  - Full Horizon settings: `SettingSpec::choice` for all 23 easing selectors (31 curves each) plus all upstream numeric durations/strengths/scales for window, items, drag, HUD, chat and boss bars.
+- In-game functional and visual verification on `alpha5-g`:
+  - `PICKUP_ALL`, destination fake item + arrival punch, and Debug Window (survival + creative): `target/runs/alpha5-g-features2/visual`.
+  - Close-to-control latency (`measure-close.ps1`): 37-61 ms screen closed / pointer grabbed, 37-79 ms moving (matches vanilla 46-55 ms).
+  - 30 and 144 FPS window regression (`target/parity/window-g-30fps`, `window-g-144fps`): tick-aligned open/close/interrupt curves match 60 FPS and Java.
+  - Smooth Scrolling 0.1.0-rc.3 combined build (`alpha5-g-smooth`): verified normal hotbar (`alpha5-g-smooth-normal`) and static selector (`alpha5-g-smooth-static2`), wheel wrap both directions, number keys, no double animations. Jade/Resourcify/Zoom remain untested (not cached).
+- Benchmarks (`target/bench-alpha5-g-20261205-160016.jsonl`, `target/profile-alpha5-g-*.hzperf`): HUD span 0.685 ms/frame enabled default (+0.041 ms vs disabled 0.644 ms), 0.775 ms/frame with Ghost close enabled (+0.090 ms Ghost cost), vs 0.829 ms/frame on `alpha3-final`.
+- Checks: `rustfmt --check` clean, 36 Rust unit tests pass, Clippy `-D warnings` clean, easing parity 31 x 201 samples (< 1e-6).
+- Local tag `v0.1.0-alpha.5` was NOT moved (still at `579ed30`); awaiting user approval before tagging or publishing.

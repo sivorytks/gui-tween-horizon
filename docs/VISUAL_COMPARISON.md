@@ -149,3 +149,50 @@ hotbar and distance to each client's own settled frame.
 
 Overlays (chat, boss bars), container motion (flight, shake, place pulse, quick-craft), output bounce, creative inventory,
 30 and 144+ FPS runs. Scenarios `overlays` exist in both capture scripts; `motion` exists only on the Java side.
+
+## Alpha.5 HUD timed comparison (chat hidden, `hud-g`)
+
+Java `target/java-ref/java-hud-w/frames`, Horizon `target/runs/alpha5-f-hud2/visual/frames` (`hud_zoom_rewind=true`), analysis `target/parity/hud-g/hud.csv` and `hud.png`.
+
+| Effect | Java 3.4.2 | Horizon | State |
+| --- | --- | --- | --- |
+| Experience (`xp`) | Peak 40x19.5 at start -> OutBack undershoot 7.5x4.5 (+117 ms) -> settled 10x6 (+200-220 ms), center (240, 238) | Peak 40x19.5 -> undershoot 7.5x4.5 (+120 ms) -> settled 10x6 (+199 ms), center (240, 238) | matches pixel-for-pixel |
+| Armor equip (`armor-up`) | 34.5x9 -> 34x8.5 -> 33x8 -> 32x7 -> 31x6 over ~168 ms (InOutSine, 4 ticks) | 34.5x9 -> 34x8.5 -> 33x8 -> 32x7 -> 31x6 over ~161 ms | matches pixel-for-pixel |
+| Armor remove (`armor-down`) | Shakes +-1 GUI px x, -1..+1.5 y for ~200 ms (4 ticks), then clears | Shakes for ~200 ms (4 ticks), then clears | matches |
+| Attack (`attack`) | Clockwise two-peak sine rotation over ~314 ms (`2*pi` ticks), peak diff 86.5 / 87.0 | Same clockwise direction and ~314 ms duration, peak diff 82 / 80 | matches |
+| Use / release (`use`, `release`) | Grows to 1.2x over ~50 ms (1 tick), holds steady; release undershoots to 0.8x and settles in ~150 ms (3 ticks) | Exact same held peak (n=94, h=34.5) and release undershoot (n=59.5, h=31), settles in ~150 ms | matches |
+| Selected name & zoom rewind | Name rises 5 px (4 ticks) and fades in (6 ticks); interrupted zoom rewinds backward | Matches shape and timing | matches |
+
+## Alpha.5 overlays timed comparison (`overlays-g2`)
+
+Java `target/java-ref/java-overlays-w2/frames`, Horizon `target/runs/alpha5-f-overlays2/visual/frames`, analysis `target/parity/overlays-g2/overlays.csv` and `overlays.png` (both using `say GUI Tween reference message` and Escape close).
+
+| Effect | Java 3.4.2 | Horizon | State |
+| --- | --- | --- | --- |
+| Chat open | Input bar rises 12 px (4 ticks) and fades in (6 ticks) | Same rise, fade and settle (~250-300 ms) | matches |
+| Chat close | Slides down and fades at 1.2x speed (~200-250 ms) | Ghost panel slides down and fades over ~200-250 ms without blocking input | matches |
+| Chat message | Slides from left (`-width` -> 0, 4 ticks) with fade (6 ticks) | Identical curve and fade-in, settles in ~270 ms | matches |
+| Boss show (`boss-open`) | Symmetrical scale 0->1 around x=240 + title fade over ~500 ms (10 ticks) | 497 ms, curves superimposed | matches |
+| Boss hide (`boss-close`) | Symmetrical scale 1->0 + title fade over ~300 ms (6 ticks) | ~300 ms, curves parallel | matches |
+| Boss hurt (`boss-hurt`) | Progress lerps 100 ms, then shakes +-1 GUI px for ~200 ms (4 ticks); title fixed | Same 100 ms lerp + 204 ms shake +-1 GUI px; hurt cleared on removal in `alpha5-g` | matches |
+
+## Alpha.5 container motion timed comparison (`motion-g` -> fixed in `motion-g2`)
+
+Java `target/java-ref/java-motion-w/frames`, Horizon `alpha5-f` (`target/parity/motion-g`) and `alpha5-g` (`target/runs/alpha5-g-motion2/visual/frames`, analysis `target/parity/motion-g2/motion.csv` and `motion.png`).
+
+| Effect | Java 3.4.2 | Horizon `alpha5-f` (before) | Horizon `alpha5-g` (after) | State |
+| --- | --- | --- | --- | --- |
+| Shift-click flight (`move`) | 6 ticks (~300 ms), flying stick 14x14 (1.2x `extractFloatingItem`), no finish punch on empty dest | 12x12 (1.0x) flying stick, played finish punch on empty dest | 14x14 (1.2x) flying copy, exact match at 229/290/340 ms (`diff` 104 -> 64.8 -> 0), no punch on empty dest | fixed |
+| Number-key swap (`swap`) | 6 ticks (~300 ms), 14x14 flying copy, no finish punch | 12x12, played finish punch | 14x14 flying copy, curve superimposed on Java | fixed |
+| Place pulse (`place`) | 17x17 -> 14x14 over 4 ticks (~170-200 ms) | Fast move+click kept 16.5x17.5 hover scale | Clears hover on placed slot: 16.5x17.5 -> 14x14 over ~204 ms, superimposed on Java | fixed |
+| Same-item shake (`same`) | Starts at ~425 ms (8-tick delay), shakes ~350-400 ms, peak diff 145.8 | Starts at ~438 ms, shakes ~400 ms, peak diff 145.0 | Matches | matches |
+| Quick-craft (`quick`) | 3 slots pulse 1.2x->1.0x over 4 ticks | Matches | Matches | matches |
+| Output bounce (`output`) | Oak button grows 1x1 -> 4x4 (OutBack, 5 ticks) | Grows 1.5x1 -> 4.5x4.5 overshoot -> 4x4 (5 ticks) | Matches (3D geometry shows 0.5 px OutBack overshoot on 4 px button) | matches |
+
+## Alpha.5 FPS regression (30 and 144 FPS)
+
+Horizon `alpha5-g` (`window_close=true`, `-Probe`) at 30 FPS (`target/parity/window-g-30fps`) and 144 FPS (`target/parity/window-g-144fps`) vs Java 60 FPS (`java-window-v2`). Tick-aligned curves match across 30, 60 and 144 FPS (e.g. open `tick 0.35`: `dy = 39.5` at both 30 and 144 FPS; `tick 3.30`: `dy = -2.0` vs Java `-2.0`; close and interrupt curves identical).
+
+## Remaining unmeasured comparisons
+
+`PICKUP_ALL` fly-to-cursor, destination fake item on non-empty merge, and Debug Window were visually verified in Horizon (`target/runs/alpha5-g-features2/visual`), without a separate timed Java frame capture.

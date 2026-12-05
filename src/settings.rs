@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Runtime settings with upstream defaults (`neoforge/config/WindowTweenConfig`).
+//! Runtime settings with upstream defaults (`guitween-client.default.toml` of GUI Tween 3.4.2).
 
 use crate::ease::Ease;
 use std::cell::Cell;
@@ -7,6 +7,7 @@ use std::cell::Cell;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub enable: bool,
+    pub debug_window: bool,
     pub window_open: bool,
     pub window_move_x: f32,
     pub window_move_y: f32,
@@ -50,7 +51,64 @@ pub struct Settings {
     pub hud_lack: bool,
     pub hud_experience: bool,
     pub hud_armor: bool,
+    pub hud: HudParams,
     pub overlay: OverlaySettings,
+}
+
+/// Durations, strengths, scales and easing curves for HUD effects (`hotbarGroup` in 3.4.2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HudParams {
+    pub zoom_in_duration: f32,
+    pub zoom_in_ease: Ease,
+    pub zoom_scale: f32,
+    pub zoom_out_duration: f32,
+    pub zoom_out_ease: Ease,
+    pub name_move_duration: f32,
+    pub name_move_y: f32,
+    pub name_move_ease: Ease,
+    pub name_alpha_duration: f32,
+    pub name_alpha_ease: Ease,
+    pub attack_max_angle: f32,
+    pub use_strength: f32,
+    pub lack_duration: f32,
+    pub lack_shake_strength: f32,
+    pub selector_speed: f32,
+    pub exp_duration: f32,
+    pub exp_ease: Ease,
+    pub exp_scale: f32,
+    pub armor_duration: f32,
+    pub armor_up_scale: f32,
+    pub armor_up_ease: Ease,
+    pub armor_down_strength: f32,
+}
+
+impl Default for HudParams {
+    fn default() -> Self {
+        Self {
+            zoom_in_duration: 8.0,
+            zoom_in_ease: Ease::OutQuint,
+            zoom_scale: 1.4,
+            zoom_out_duration: 2.0,
+            zoom_out_ease: Ease::OutQuart,
+            name_move_duration: 4.0,
+            name_move_y: 5.0,
+            name_move_ease: Ease::InOutSine,
+            name_alpha_duration: 6.0,
+            name_alpha_ease: Ease::InOutSine,
+            attack_max_angle: 15.0,
+            use_strength: 0.2,
+            lack_duration: 8.0,
+            lack_shake_strength: 3.0,
+            selector_speed: 1.5,
+            exp_duration: 4.0,
+            exp_ease: Ease::OutBack,
+            exp_scale: 4.0,
+            armor_duration: 4.0,
+            armor_up_scale: 1.5,
+            armor_up_ease: Ease::InOutSine,
+            armor_down_strength: 3.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -59,17 +117,25 @@ pub struct OverlaySettings {
     pub chat_close: bool,
     pub chat_message: bool,
     pub chat_move: f32,
+    pub chat_move_ease: Ease,
     pub chat_fade: f32,
+    pub chat_fade_ease: Ease,
     pub chat_close_speed: f32,
     pub message_move: f32,
+    pub message_move_ease: Ease,
     pub message_fade: f32,
+    pub message_fade_ease: Ease,
     pub boss_show: bool,
     pub boss_hide: bool,
     pub boss_shake: bool,
     pub boss_show_move: f32,
+    pub boss_show_ease: Ease,
     pub boss_show_fade: f32,
+    pub boss_show_fade_ease: Ease,
     pub boss_hide_move: f32,
+    pub boss_hide_ease: Ease,
     pub boss_hide_fade: f32,
+    pub boss_hide_fade_ease: Ease,
     pub boss_shake_duration: f32,
     pub boss_shake_strength: f32,
 }
@@ -81,17 +147,25 @@ impl Default for OverlaySettings {
             chat_close: true,
             chat_message: true,
             chat_move: 4.0,
+            chat_move_ease: Ease::InOutSine,
             chat_fade: 6.0,
+            chat_fade_ease: Ease::InOutSine,
             chat_close_speed: 1.2,
             message_move: 4.0,
+            message_move_ease: Ease::InOutSine,
             message_fade: 6.0,
+            message_fade_ease: Ease::InOutSine,
             boss_show: true,
             boss_hide: true,
             boss_shake: true,
             boss_show_move: 10.0,
+            boss_show_ease: Ease::InOutSine,
             boss_show_fade: 10.0,
+            boss_show_fade_ease: Ease::InOutSine,
             boss_hide_move: 6.0,
+            boss_hide_ease: Ease::InOutSine,
             boss_hide_fade: 6.0,
+            boss_hide_fade_ease: Ease::InOutSine,
             boss_shake_duration: 4.0,
             boss_shake_strength: 1.5,
         }
@@ -102,6 +176,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             enable: true,
+            debug_window: false,
             window_open: true,
             window_move_x: 0.0,
             window_move_y: 50.0,
@@ -150,6 +225,7 @@ impl Default for Settings {
             hud_lack: true,
             hud_experience: true,
             hud_armor: true,
+            hud: HudParams::default(),
             overlay: OverlaySettings::default(),
         }
     }

@@ -3,7 +3,7 @@
 
 use super::{Game, gui_tween_host};
 use gui_tween_core::{
-    ease::{Ease, shake, tween_timed},
+    ease::{shake, tween_timed},
     hotbar::{Hotbar, ValueChange},
     settings,
 };
@@ -124,7 +124,7 @@ pub fn begin(game: &Game<'_>, layer: &str, batch: &HudBatch, canceled: bool) {
                     }
                     _ => {}
                 }
-                hud.hotbar.advance_zoom(elapsed);
+                hud.hotbar.advance_zoom(elapsed, &s.hud);
                 hud.hotbar.select(
                     selected, stack_at(game, selected).is_some(), now, s.hud_zoom_rewind,
                 );
@@ -151,7 +151,8 @@ pub fn begin(game: &Game<'_>, layer: &str, batch: &HudBatch, canceled: bool) {
                         1 if distance < 0.0 => 180.5,
                         _ => 0.0,
                     };
-                    let next = hud.selection_x + (distance + turn) * (1.0 - (-1.5 * elapsed).exp());
+                    let speed = s.hud.selector_speed.max(0.0);
+                    let next = hud.selection_x + (distance + turn) * (1.0 - (-speed * elapsed).exp());
                     hud.selection_x = if next <= -20.0 {
                         next + 182.0
                     } else if next >= 182.0 {
@@ -181,11 +182,11 @@ pub fn item(game: &Game<'_>, stack: &ItemStack) -> Option<(f32, f32, f32)> {
         let slot =
             (0..10).find(|&slot| stack_at(game, slot).is_some_and(|s| std::ptr::eq(stack, s)))?;
         let zoom = if s.hud_zoom {
-            hud.hotbar.zoom(slot)
+            hud.hotbar.zoom(slot, &s.hud)
         } else {
             1.0
         };
-        let (use_scale, angle) = hud.hotbar.item_motion(slot);
+        let (use_scale, angle) = hud.hotbar.item_motion(slot, &s.hud);
         Some((
             zoom,
             if s.hud_use { use_scale } else { 1.0 },
@@ -209,7 +210,7 @@ pub fn end(game: &Game<'_>, layer: &str, batch: &mut HudBatch) {
             HOTBAR => {
                 gui_tween_host::flush_pending(batch);
                 let shake = if s.hud_lack {
-                    hud.hotbar.lack(now)
+                    hud.hotbar.lack(now, &s.hud)
                 } else {
                     [0.0; 2]
                 };
@@ -228,7 +229,7 @@ pub fn end(game: &Game<'_>, layer: &str, batch: &mut HudBatch) {
                 }
             }
             ITEM_NAME if s.hud_name => {
-                let (dy, alpha) = hud.hotbar.name(now);
+                let (dy, alpha) = hud.hotbar.name(now, &s.hud);
                 for v in &mut batch.vertices[start..] {
                     v.pos[1] += dy;
                     let opacity = ((v.color >> 24) as f32 * alpha) as u32;
@@ -236,9 +237,15 @@ pub fn end(game: &Game<'_>, layer: &str, batch: &mut HudBatch) {
                 }
             }
             EXPERIENCE if s.hud_experience => {
-                if let Some((_, level, elapsed)) = hud.experience.active(now, 4.0) {
+                if let Some((_, level, elapsed)) = hud.experience.active(now, s.hud.exp_duration) {
                     if level > 0 {
-                        let scale = tween_timed(4.0, 1.0, elapsed, 4.0, Ease::OutBack);
+                        let scale = tween_timed(
+                            s.hud.exp_scale,
+                            1.0,
+                            elapsed,
+                            s.hud.exp_duration,
+                            s.hud.exp_ease,
+                        );
                         let width =
                             HudBatch::text_width(&game.gui.atlas, &level.to_string()) as i32;
                         let pivot_x = (batch.width as i32 - width) / 2;
@@ -253,7 +260,7 @@ pub fn end(game: &Game<'_>, layer: &str, batch: &mut HudBatch) {
                 }
             }
             HEALTH if s.hud_armor => {
-                if let Some((old, new, elapsed)) = hud.armor.active(now, 4.0) {
+                if let Some((old, new, elapsed)) = hud.armor.active(now, s.hud.armor_duration) {
                     armor(
                         game,
                         batch,
@@ -263,6 +270,7 @@ pub fn end(game: &Game<'_>, layer: &str, batch: &mut HudBatch) {
                         elapsed,
                         hud.max_health,
                         hud.absorption,
+                        &s.hud,
                     );
                 }
             }
@@ -383,6 +391,7 @@ fn selector(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn armor(
     game: &Game<'_>,
     batch: &mut HudBatch,
@@ -392,12 +401,22 @@ fn armor(
     elapsed: f32,
     max_health: f32,
     absorption: f32,
+    cfg: &settings::HudParams,
 ) {
     let atlas = &game.gui.atlas;
     let sprites = ARMOR_SPRITES.map(|name| atlas.sprites.get(&format!("gui/sprites/{name}")));
     let left = (batch.width as i32 / 2 - 91) as f32;
-    let scale = tween_timed(1.5, 1.0, elapsed, 4.0, Ease::InOutSine);
-    let offset = [shake(0, elapsed, 4.0, 3.0), shake(1, elapsed, 4.0, 3.0)];
+    let scale = tween_timed(
+        cfg.armor_up_scale,
+        1.0,
+        elapsed,
+        cfg.armor_duration,
+        cfg.armor_up_ease,
+    );
+    let offset = [
+        shake(0, elapsed, cfg.armor_duration, cfg.armor_down_strength),
+        shake(1, elapsed, cfg.armor_duration, cfg.armor_down_strength),
+    ];
     if new == 0 && old > 0 {
         let health = max_health.max(
             game.health_hud

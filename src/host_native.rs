@@ -2,6 +2,7 @@
 // Compiled into the options module by the pinned Horizon SDK.
 use super::{Game, Screen};
 use gui_tween_core::{
+    ease::{Ease, punch},
     settings::{self, Settings},
     window::{Frame, WindowState},
 };
@@ -10,6 +11,8 @@ use std::{cell::RefCell, time::Instant};
 use winit::keyboard::KeyCode;
 
 const MOD_ID: &str = "gui_tween";
+/// Solid red in Horizon's `0xAABBGGRR` vertex format (upstream debug overlay `0xFFFF0000` ARGB).
+const DEBUG_RED: u32 = 0xff00_00ff;
 
 #[derive(Default)]
 struct Host {
@@ -58,62 +61,135 @@ fn load(game: &Game<'_>) {
     let read = |key: &str| game.stored_setting(MOD_ID, key);
     let flag = |key: &str, slot: &mut bool| {
         if let Some(v) = read(key) {
-            *slot = v == "true"
+            *slot = v == "true";
         }
     };
     let num = |key: &str, slot: &mut f32| {
         if let Some(v) = read(key).and_then(|v| v.parse::<f32>().ok()) {
-            *slot = v
+            *slot = v;
+        }
+    };
+    let ease = |key: &str, slot: &mut Ease| {
+        if let Some(v) = read(key) {
+            let trimmed = v.trim();
+            if let Some(e) = trimmed
+                .parse::<usize>()
+                .ok()
+                .and_then(Ease::from_index)
+                .or_else(|| Ease::from_name(trimmed))
+            {
+                *slot = e;
+            }
         }
     };
     flag("enable", &mut s.enable);
+    flag("debug_window", &mut s.debug_window);
     flag("window_open", &mut s.window_open);
-    flag("window_close", &mut s.window_close);
-    flag("tooltip", &mut s.tooltip);
-    flag("hover", &mut s.hover);
+    num("window_move_x", &mut s.window_move_x);
     num("window_move_y", &mut s.window_move_y);
     num("window_duration", &mut s.window_move_duration);
+    ease("window_move_ease", &mut s.window_move_ease);
+    num("window_gradient_duration", &mut s.window_gradient_duration);
+    ease("window_gradient_ease", &mut s.window_gradient_ease);
+    flag("window_close", &mut s.window_close);
+    num("close_move_x", &mut s.close_move_x);
     num("close_move_y", &mut s.close_move_y);
+    num("close_move_duration", &mut s.close_move_duration);
+    ease("close_move_ease", &mut s.close_move_ease);
+    num("close_gradient_duration", &mut s.close_gradient_duration);
+    ease("close_gradient_ease", &mut s.close_gradient_ease);
+    flag("tooltip", &mut s.tooltip);
     num("tooltip_duration", &mut s.tooltip_duration);
+    ease("tooltip_ease", &mut s.tooltip_ease);
+    flag("hover", &mut s.hover);
+    num("hover_duration", &mut s.hover_duration);
+    ease("hover_ease", &mut s.hover_ease);
     num("hover_scale", &mut s.hover_scale);
     flag("click", &mut s.click);
-    flag("drag", &mut s.drag);
-    flag("output", &mut s.output);
-    flag("item_same", &mut s.items.same_item);
-    flag("item_quick", &mut s.items.quick);
-    flag("item_move", &mut s.items.move_item);
-    flag("item_finish", &mut s.items.finish);
-    flag("item_pickup", &mut s.items.pickup);
-    flag("screen_inventory", &mut s.screen_inventory);
-    flag("screen_creative", &mut s.screen_creative);
     num("click_scale", &mut s.click_scale);
     num("click_strength", &mut s.click_strength);
     num("click_duration", &mut s.click_duration);
+    flag("drag", &mut s.drag);
+    num("drag_max_angle", &mut s.drag_params.max_angle);
+    num("drag_sensitivity", &mut s.drag_params.sensitivity);
+    num("drag_stiffness", &mut s.drag_params.stiffness);
+    num("drag_damping", &mut s.drag_params.damping);
+    flag("output", &mut s.output);
     num("output_duration", &mut s.output_duration);
+    ease("output_ease", &mut s.output_ease);
+    flag("item_same", &mut s.items.same_item);
+    num("item_same_delay", &mut s.items.same_item_delay);
+    num("item_same_duration", &mut s.items.same_item_shake_duration);
+    num("item_same_wait", &mut s.items.same_item_shake_wait);
+    num("item_same_strength", &mut s.items.same_item_shake_strength);
+    num("item_same_frequency", &mut s.items.same_item_shake_frequency);
+    flag("item_quick", &mut s.items.quick);
+    num("item_quick_duration", &mut s.items.quick_duration);
+    flag("item_move", &mut s.items.move_item);
+    num("item_move_duration", &mut s.items.move_duration);
+    ease("item_move_ease", &mut s.items.move_ease);
+    flag("item_finish", &mut s.items.finish);
+    num("item_finish_strength", &mut s.items.finish_strength);
+    num("item_finish_duration", &mut s.items.finish_duration);
+    flag("item_pickup", &mut s.items.pickup);
+    num("item_pickup_duration", &mut s.items.pickup_duration);
+    ease("item_pickup_ease", &mut s.items.pickup_ease);
+    flag("screen_inventory", &mut s.screen_inventory);
+    flag("screen_creative", &mut s.screen_creative);
     flag("hud_zoom", &mut s.hud_zoom);
     flag("hud_zoom_rewind", &mut s.hud_zoom_rewind);
+    num("hud_zoom_in_duration", &mut s.hud.zoom_in_duration);
+    ease("hud_zoom_in_ease", &mut s.hud.zoom_in_ease);
+    num("hud_zoom_scale", &mut s.hud.zoom_scale);
+    num("hud_zoom_out_duration", &mut s.hud.zoom_out_duration);
+    ease("hud_zoom_out_ease", &mut s.hud.zoom_out_ease);
     flag("hud_name", &mut s.hud_name);
+    num("hud_name_move_duration", &mut s.hud.name_move_duration);
+    num("hud_name_move_y", &mut s.hud.name_move_y);
+    ease("hud_name_move_ease", &mut s.hud.name_move_ease);
+    num("hud_name_alpha_duration", &mut s.hud.name_alpha_duration);
+    ease("hud_name_alpha_ease", &mut s.hud.name_alpha_ease);
     flag("hud_attack", &mut s.hud_attack);
+    num("hud_attack_angle", &mut s.hud.attack_max_angle);
     flag("hud_use", &mut s.hud_use);
+    num("hud_use_strength", &mut s.hud.use_strength);
     flag("hud_selector", &mut s.hud_selector);
+    num("hud_selector_speed", &mut s.hud.selector_speed);
     flag("hud_lack", &mut s.hud_lack);
+    num("hud_lack_duration", &mut s.hud.lack_duration);
+    num("hud_lack_strength", &mut s.hud.lack_shake_strength);
     flag("hud_experience", &mut s.hud_experience);
+    num("hud_exp_duration", &mut s.hud.exp_duration);
+    ease("hud_exp_ease", &mut s.hud.exp_ease);
+    num("hud_exp_scale", &mut s.hud.exp_scale);
     flag("hud_armor", &mut s.hud_armor);
+    num("hud_armor_duration", &mut s.hud.armor_duration);
+    num("hud_armor_up_scale", &mut s.hud.armor_up_scale);
+    ease("hud_armor_up_ease", &mut s.hud.armor_up_ease);
+    num("hud_armor_down_strength", &mut s.hud.armor_down_strength);
     flag("chat_open", &mut s.overlay.chat_open);
     flag("chat_close", &mut s.overlay.chat_close);
     flag("chat_message", &mut s.overlay.chat_message);
     num("chat_move", &mut s.overlay.chat_move);
+    ease("chat_move_ease", &mut s.overlay.chat_move_ease);
     num("chat_fade", &mut s.overlay.chat_fade);
+    ease("chat_fade_ease", &mut s.overlay.chat_fade_ease);
     num("chat_close_speed", &mut s.overlay.chat_close_speed);
     num("message_move", &mut s.overlay.message_move);
+    ease("message_move_ease", &mut s.overlay.message_move_ease);
     num("message_fade", &mut s.overlay.message_fade);
+    ease("message_fade_ease", &mut s.overlay.message_fade_ease);
     flag("boss_show", &mut s.overlay.boss_show);
     flag("boss_hide", &mut s.overlay.boss_hide);
     flag("boss_shake", &mut s.overlay.boss_shake);
     num("boss_show_move", &mut s.overlay.boss_show_move);
+    ease("boss_show_ease", &mut s.overlay.boss_show_ease);
     num("boss_show_fade", &mut s.overlay.boss_show_fade);
+    ease("boss_show_fade_ease", &mut s.overlay.boss_show_fade_ease);
     num("boss_hide_move", &mut s.overlay.boss_hide_move);
+    ease("boss_hide_ease", &mut s.overlay.boss_hide_ease);
     num("boss_hide_fade", &mut s.overlay.boss_hide_fade);
+    ease("boss_hide_fade_ease", &mut s.overlay.boss_hide_fade_ease);
     num("boss_shake_duration", &mut s.overlay.boss_shake_duration);
     num("boss_shake_strength", &mut s.overlay.boss_shake_strength);
     // Development knob: slow every animation down (used for frame-by-frame inspection).
@@ -173,22 +249,89 @@ pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
     ITEMS.with_borrow_mut(|i| {
         i.capture_ranges = fade_items;
         i.slot_fx = None;
+        i.flights_drawn = false;
+        i.debug_slots.clear();
         i.item_ranges.clear();
     });
 }
 
 pub fn window_end(game: &Game<'_>, batch: &mut HudBatch) {
+    draw_flights(game, batch);
     flush_pending(batch);
     tooltip_end(batch);
     ITEMS.with_borrow_mut(|i| i.capture_ranges = false);
     if let Some(start) = HOST.with_borrow_mut(|h| h.snap_start.take()) {
         record_ghost(batch, start);
     }
+    draw_debug_window(game, batch);
     let frame = HOST.with_borrow_mut(|h| h.frame.take());
     if let Some((frame, start)) = frame.or_else(|| draw_ghost(game, batch)) {
         transform_window(batch, frame, start);
     }
     draw_probe(game, batch);
+}
+
+/// Upstream `enableDebugWindow`: draws the current container identifier in red above the panel
+/// (`leftPos + 12, topPos - 10`; `- 30` for creative) and each slot's index in red at `(x + 1, y + 1)`.
+fn draw_debug_window(game: &Game<'_>, batch: &mut HudBatch) {
+    let s = settings::current();
+    if !s.enable || !s.debug_window {
+        return;
+    }
+    if !matches!(game.screen, Screen::Inventory | Screen::Creative) {
+        return;
+    }
+    let (left_pos, top_pos) = game.inventory_origin(batch);
+    let x = left_pos + 12.0;
+    let y = top_pos - if game.screen == Screen::Creative { 40.0 } else { 10.0 };
+    let label = match game.remote_menu_type().filter(|m| !m.is_empty()) {
+        Some(menu) => format!("{} ({menu})", game.screen.id()),
+        None => game.screen.id().to_owned(),
+    };
+    batch.text(&game.gui.atlas, &label, x, y, DEBUG_RED, false);
+    let slots = ITEMS.with_borrow(|i| i.debug_slots.clone());
+    for (slot, sx, sy) in slots {
+        batch.text(
+            &game.gui.atlas,
+            &slot.to_string(),
+            sx + 1.0,
+            sy + 1.0,
+            DEBUG_RED,
+            true,
+        );
+    }
+}
+
+/// Draws active flying item copies (`QUICK_MOVE`, `SWAP`, `PICKUP_ALL`) once per frame, scaled by
+/// `click_scale` when hover is enabled (mirroring upstream `renderMoveItem` -> `extractFloatingItem`).
+fn draw_flights(game: &Game<'_>, batch: &mut HudBatch) {
+    let s = settings::current();
+    let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
+    if !animated || !s.enable || !s.items.move_item {
+        return;
+    }
+    let flights = ITEMS.with_borrow_mut(|i| {
+        if i.flights_drawn || !i.motion.has_flights() {
+            return Vec::new();
+        }
+        i.flights_drawn = true;
+        let cursor_y_off = if game.carried.is_some() { 16.0 } else { 8.0 };
+        let cursor_target = (game.cursor.0 - 8.0, game.cursor.1 - cursor_y_off);
+        let pos = &i.slot_pos;
+        i.motion
+            .flying_items(&s.items, |n| pos.get(&n).copied(), cursor_target)
+    });
+    if flights.is_empty() {
+        return;
+    }
+    flush_pending(batch);
+    ITEMS.with_borrow_mut(|i| i.drawing_flight = true);
+    for ((fx, fy), (kind, count)) in flights {
+        let stack = ItemStack { count, ..kind };
+        game.draw_item(batch, &stack, fx, fy);
+    }
+    flush_pending(batch);
+    ITEMS.with_borrow_mut(|i| i.drawing_flight = false);
 }
 
 /// Development aid: `GUI_TWEEN_PROBE=1` paints a 4x4 GUI px square at the top left whose colour carries the
@@ -365,7 +508,7 @@ pub fn close_tick(game: &mut Game<'_>) {
             load(game);
         }
     });
-    items_frame(game.carried.as_ref());
+    items_frame(game.carried.as_ref(), game.cursor);
     frame_prepare(game);
 }
 
@@ -374,7 +517,7 @@ pub fn close_tick(game: &mut Game<'_>) {
 use gui_tween_core::{
     drag::{DragTween, click_pulse},
     ease::tween as lerp,
-    slots::{SlotFx, SlotMotion, classify},
+    slots::{Change, SlotFx, SlotMotion, classify},
     tween::{TICKS_PER_SECOND, Tween},
 };
 use horizon_client::items::ItemStack;
@@ -390,8 +533,39 @@ struct Pending {
     /// Only the count glyphs (decorations) instead of the whole range.
     text_only: bool,
     decoration: Option<(f32, f32)>,
-    /// Translation after the scale/rotation (slot flights, same-item shake).
+    /// Translation after the scale/rotation (same-item shake).
     offset: (f32, f32),
+}
+
+#[derive(Clone, Copy)]
+enum OutputAnim {
+    Create(Tween),
+    /// Upstream `outputSlotTween` "add" variant: punch(0.3, 1, p) when the same item gains count.
+    Add { elapsed: f32, duration: f32 },
+}
+
+impl OutputAnim {
+    fn advance(&mut self, dt: f32) {
+        match self {
+            Self::Create(tw) => tw.advance(dt),
+            Self::Add { elapsed, duration } => {
+                *elapsed = (*elapsed + dt).min(*duration);
+            }
+        }
+    }
+
+    fn scale(self) -> f32 {
+        match self {
+            Self::Create(tw) => tw.value(),
+            Self::Add { elapsed, duration } => {
+                if duration <= 0.0 || elapsed >= duration {
+                    1.0
+                } else {
+                    punch(0.3, 1, elapsed / duration)
+                }
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -408,16 +582,23 @@ struct Items {
     drag: DragTween,
     carried_seen: bool,
     click_start: Option<f64>,
-    outputs: HashMap<usize, (ItemStack, Tween, bool)>,
-    /// Transform of the next slot model at (x, y): output bounce, slot flights, pickup and same-item shake.
+    outputs: HashMap<usize, (ItemStack, OutputAnim, bool)>,
+    /// Transform of the next slot model at (x, y): output bounce, finish/pickup/quick pulse, same-item shake.
     slot_fx: Option<(f32, f32, SlotFx)>,
-    motion: SlotMotion,
+    motion: SlotMotion<ItemStack>,
     slot_now: HashMap<usize, Option<(ItemStack, u32)>>,
     slot_prev: HashMap<usize, Option<(ItemStack, u32)>>,
     slot_pos: HashMap<usize, (f32, f32)>,
     carried_prev: Option<(ItemStack, u32)>,
+    /// Carried state at the last frame where `slot_prev` changed, for PICKUP_ALL diffing across frames.
+    carried_at_slots: Option<(ItemStack, u32)>,
     /// When the carried stack last changed (seconds); slot updates may arrive a few frames later.
     carried_changed_at: Option<f64>,
+    /// True while `draw_flights` is painting flying item copies.
+    drawing_flight: bool,
+    flights_drawn: bool,
+    /// Slot positions recorded this frame for `debug_window` index overlays.
+    debug_slots: Vec<(usize, f32, f32)>,
     /// Vertex ranges of item models drawn this frame: the window fade applies to items and text only (upstream `pushAlpha`).
     item_start: Option<usize>,
     capture_ranges: bool,
@@ -427,7 +608,7 @@ struct Items {
 thread_local! { static ITEMS: RefCell<Items> = RefCell::new(Items::default()); }
 
 /// Per frame (called from `close_tick`, at the start of the frame's layers).
-fn items_frame(carried: Option<&ItemStack>) {
+fn items_frame(carried: Option<&ItemStack>, cursor: (f32, f32)) {
     let t = HOST.with_borrow_mut(now);
     ITEMS.with_borrow_mut(|i| {
         if !i.tip_seen {
@@ -448,8 +629,8 @@ fn items_frame(carried: Option<&ItemStack>) {
         i.hover.retain(|_, tw| !(tw.finished() && tw.to == 1.0));
         i.outputs
             .retain(|_, (_, _, seen)| std::mem::replace(seen, false));
-        for (_, tw, _) in i.outputs.values_mut() {
-            tw.advance(dt);
+        for (_, anim, _) in i.outputs.values_mut() {
+            anim.advance(dt);
         }
         // Container item motion: classify what changed since the previous drawn frame (upstream reacts to its click packet).
         let s = settings::current();
@@ -460,17 +641,44 @@ fn items_frame(carried: Option<&ItemStack>) {
         let recent = i.carried_changed_at.is_some_and(|at| t - at < 0.3);
         if !i.slot_now.is_empty() {
             if i.slot_prev.len() == i.slot_now.len() {
-                let changes = classify(&i.slot_prev, &i.slot_now, recent);
-                let pos = &i.slot_pos;
-                i.motion.start(&changes, &s.items, |n| pos.get(&n).copied());
+                let changes = classify(
+                    &i.slot_prev,
+                    &i.slot_now,
+                    &i.carried_at_slots,
+                    &carried,
+                    recent,
+                );
+                if !changes.is_empty() {
+                    // Placing a stack with a single-frame move+click skips seeing the slot empty under the cursor;
+                    // clear its hover tween so the placed stack shrinks to rest instead of hovering to 1.2x.
+                    for c in &changes {
+                        if let Change::Pickup(slot) = *c
+                            && let Some(&(sx, sy)) = i.slot_pos.get(&slot)
+                            && cursor.0 >= sx
+                            && cursor.0 < sx + 16.0
+                            && cursor.1 >= sy
+                            && cursor.1 < sy + 16.0
+                        {
+                            let key = (sx as i32, sy as i32);
+                            i.hover.remove(&key);
+                            i.hovered = Some(key);
+                        }
+                    }
+                    i.motion.start(&changes, &s.items);
+                    i.carried_at_slots = carried.clone();
+                } else if !recent {
+                    i.carried_at_slots = carried.clone();
+                }
             } else {
                 i.motion.clear();
+                i.carried_at_slots = carried.clone();
             }
             i.slot_prev = std::mem::take(&mut i.slot_now);
         } else if !i.slot_prev.is_empty() {
             i.slot_prev.clear();
             i.slot_pos.clear();
             i.motion.clear();
+            i.carried_at_slots = carried.clone();
         }
         let changed = carried.as_ref().map(|c| &c.0) != i.carried_prev.as_ref().map(|c| &c.0);
         i.motion
@@ -481,6 +689,7 @@ fn items_frame(carried: Option<&ItemStack>) {
 }
 
 pub fn tooltip_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack) {
+    draw_flights(game, batch);
     flush_pending(batch);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
@@ -639,21 +848,40 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
         }
         return;
     }
-    ITEMS.with_borrow_mut(|i| {
+    let drawing_flight = ITEMS.with_borrow_mut(|i| {
         if i.capture_ranges {
             i.item_start = Some(model_start);
         }
+        i.drawing_flight
     });
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
     if !animated || !s.enable {
         return;
     }
+    let start = batch.vertices.len();
+    let centre = (x + 8.0, y + 8.0);
+    if drawing_flight {
+        // Upstream `renderMoveItem` draws via `extractFloatingItem`, which scales by `clickItemScale` when hover is on.
+        let scale = if s.hover { s.click_scale } else { 1.0 };
+        if (scale - 1.0).abs() > 1e-4 {
+            ITEMS.with_borrow_mut(|i| {
+                i.cur = Some(Pending {
+                    start,
+                    centre,
+                    scale,
+                    angle: 0.0,
+                    text_only: false,
+                    decoration: None,
+                    offset: (0.0, 0.0),
+                });
+            });
+        }
+        return;
+    }
     let (cx, cy) = game.cursor;
     let carried =
         game.carried.is_some() && (cx - 8.0 - x).abs() < 0.01 && (cy - 8.0 - y).abs() < 0.01;
-    let start = batch.vertices.len();
-    let centre = (x + 8.0, y + 8.0);
     if carried {
         // `renderFloatingItemBefore`: hover enable gates the 1.2x scale, a click pulses it, dragging sways it.
         ITEMS.with_borrow_mut(|i| {
@@ -766,24 +994,46 @@ pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
     });
 }
 
+/// Returns `true` to cancel `draw_slot_item` when a destination fake item replaces the slot's real visual
+/// contents until incoming flights arrive (never modifies the real inventory).
 pub fn slot_begin(
     game: &Game<'_>,
-    _batch: &HudBatch,
+    batch: &mut HudBatch,
     slot: usize,
     stack: &Option<ItemStack>,
     x: f32,
     y: f32,
-) {
+) -> bool {
     log_slot(slot, x, y);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
-    ITEMS.with_borrow_mut(|i| {
+    let fake_draw: Option<Option<ItemStack>> = ITEMS.with_borrow_mut(|i| {
         i.slot_fx = None;
         if !animated || !s.enable {
-            return;
+            return None;
         }
         i.slot_now.insert(slot, stack.as_ref().map(kind_of));
         i.slot_pos.insert(slot, (x, y));
+        if s.debug_window {
+            i.debug_slots.push((slot, x, y));
+        }
+        if let Some(fake) = i.motion.fake_item(slot) {
+            let fake_stack = fake.as_ref().map(|(kind, count)| ItemStack {
+                count: *count,
+                ..kind.clone()
+            });
+            if let Some(fs) = &fake_stack {
+                let same = i
+                    .carried_prev
+                    .as_ref()
+                    .is_some_and(|(k, _)| same_kind(k, fs));
+                let m = i.motion.fx(slot, same, s.click_scale, &s.items);
+                if m != SlotFx::IDENTITY {
+                    i.slot_fx = Some((x, y, m));
+                }
+            }
+            return Some(fake_stack);
+        }
         let Some(stack) = stack else {
             // Upstream keys the hover tween on the slot and drops it when the slot renders empty: a stack placed
             // under a still pointer is not enlarged until the pointer leaves the slot and comes back.
@@ -798,23 +1048,31 @@ pub fn slot_begin(
                 i.hover.remove(&key);
                 i.hovered = Some(key);
             }
-            return;
+            return None;
         };
         let mut fx = SlotFx::IDENTITY;
         if s.output && is_output_slot(slot) {
             use std::collections::hash_map::Entry;
-            let fresh = || Tween::new(0.0, 1.0, s.output_duration, s.output_ease);
-            let tw = match i.outputs.entry(slot) {
+            let create = || OutputAnim::Create(Tween::new(0.0, 1.0, s.output_duration, s.output_ease));
+            let anim = match i.outputs.entry(slot) {
                 Entry::Occupied(mut e) => {
                     if &e.get().0 != stack {
-                        *e.get_mut() = (stack.clone(), fresh(), true);
+                        let next = if same_kind(&e.get().0, stack) && stack.count > e.get().0.count {
+                            OutputAnim::Add {
+                                elapsed: 0.0,
+                                duration: s.output_duration,
+                            }
+                        } else {
+                            create()
+                        };
+                        *e.get_mut() = (stack.clone(), next, true);
                     }
                     e.get_mut().2 = true;
                     e.get().1
                 }
-                Entry::Vacant(e) => e.insert((stack.clone(), fresh(), true)).1,
+                Entry::Vacant(e) => e.insert((stack.clone(), create(), true)).1,
             };
-            fx.scale = tw.value();
+            fx.scale = anim.scale();
         }
         let same = i
             .carried_prev
@@ -826,7 +1084,15 @@ pub fn slot_begin(
         if fx != SlotFx::IDENTITY {
             i.slot_fx = Some((x, y, fx));
         }
+        None
     });
+    if let Some(fake_stack) = fake_draw {
+        if let Some(fs) = fake_stack {
+            game.draw_item(batch, &fs, x, y);
+        }
+        return true;
+    }
+    false
 }
 
 /// A stack's kind (count zeroed, so equality means same item and components) and its count.

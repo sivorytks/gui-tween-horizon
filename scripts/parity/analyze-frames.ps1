@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][ValidateSet('hud', 'overlays')][string]$Scenario,
+param([Parameter(Mandatory)][ValidateSet('hud', 'overlays', 'motion')][string]$Scenario,
     [Parameter(Mandatory)][string]$Java, [Parameter(Mandatory)][string]$Horizon, [Parameter(Mandatory)][string]$Out,
     [int]$Scale = 2, [int]$HorizonLatencyMs = 38)
 # Measures HUD/overlay elements in timed frames (<phase>-<NN>-<ms>.png) of both clients at the same GUI scale.
@@ -54,13 +54,21 @@ $probes = if ($Scenario -eq 'hud') {
     @{ select = @($planks, $name); rewind = @($planks, $name, $sword); attack = @(, $sword); use = @(, $bow); release = @(, $bow)
        xp = @(, @('xp', 'green', 205, 214, 275, 241)); 'armor-up' = @(, $armor); 'armor-down' = @(, $armor)
        lack = @(, @('selector', 'white', 136, 244, 184, 270)) }
-} else {
+} elseif ($Scenario -eq 'overlays') {
     $bar = @('chatbox', 'dim', 2, 200, 240, 270); $boss = @('boss', 'boss', 90, 0, 390, 24)
     @{ 'chat-open' = @(, $bar); 'chat-close' = @(, $bar); 'chat-message' = @(, @('message', 'white', 0, 160, 330, 231))
        'boss-open' = @(, $boss); 'boss-hurt' = @(, @('fill', 'white', 90, 11, 390, 19)); 'boss-close' = @(, $boss) }
+} else {
+    # Motion probes at GUI scale 2 in 960x540 (leftPos 152, topPos 52).
+    @{ move = @(@('path', 'wood', 156, 132, 216, 214), @('dest', 'wood', 156, 132, 180, 156))
+       swap = @(@('path', 'wood', 156, 132, 254, 214), @('dest', 'wood', 228, 190, 254, 214))
+       same = @(, @('twin', 'wood', 210, 189, 235, 214))
+       place = @(, @('slot', 'wood', 192, 150, 217, 175))
+       quick = @(, @('slots', 'wood', 156, 150, 217, 175))
+       output = @(, @('result', 'wood', 302, 76, 326, 100)) }
 }
 $rows = foreach ($client in @(@{ n = 'java'; d = $Java; lag = 0 }, @{ n = 'horizon'; d = $Horizon; lag = $HorizonLatencyMs })) {
-    $files = Get-ChildItem $client.d -Filter '*.png' | Where-Object { $_.BaseName -match '^(.+)-(\d+)-(\d+)$' -and $probes.ContainsKey($Matches[1]) }
+    $files = Get-ChildItem $client.d -Filter '*.png' | Where-Object { $_.Length -gt 0 -and $_.BaseName -match '^(.+)-(\d+)-(\d+)$' -and $probes.ContainsKey($Matches[1]) }
     foreach ($group in $files | Group-Object { $_.BaseName -replace '-\d+-\d+$', '' }) {
         $ordered = $group.Group | Sort-Object { [int]$_.BaseName.Split('-')[-2] }
         $rest = Read-Pixels $ordered[-1].FullName
@@ -84,8 +92,8 @@ $rows = foreach ($client in @(@{ n = 'java'; d = $Java; lag = 0 }, @{ n = 'horiz
         }
     }
 }
-New-Item -ItemType Directory -Force -Path $Out | Out-Null
-$rows | Sort-Object phase, probe, client, ms | Export-Csv "$Out\$Scenario.csv" -NoTypeInformation
+$outDir = (New-Item -ItemType Directory -Force -Path $Out).FullName
+$rows | Sort-Object phase, probe, client, ms | Export-Csv "$outDir\$Scenario.csv" -NoTypeInformation
 # Chart: one panel per phase/probe; x = ms after input, y = settled-pose distance (diff, GUI px^2) and bbox width.
 $keys = $rows | Select-Object phase, probe -Unique | Sort-Object phase, probe
 $cols = 4; $W = 330; $H = 200; $pad = 34
@@ -119,5 +127,5 @@ foreach ($k in $keys) {
     }
     $i++
 }
-$bmp.Save("$Out\$Scenario.png"); $g.Dispose(); $bmp.Dispose()
-"Wrote $Out\$Scenario.csv and $Scenario.png"
+$bmp.Save("$outDir\$Scenario.png"); $g.Dispose(); $bmp.Dispose()
+"Wrote $outDir\$Scenario.csv and $Scenario.png"
