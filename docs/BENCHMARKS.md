@@ -25,3 +25,16 @@ Same method as alpha.1 (CPU of the whole `horizon-client` process per rendered f
 | 3 | vanilla | 1183 | 84.59 | 71.51 |
 
 Caveat: the machine was not quiet (a ~20 MB download, archive extraction and file searches ran during rounds 1 and 3), so the mod rounds 1 and 3 are not trustworthy. Round 2 (quiet) shows +1.3 %. Frame counts are equal (vsync-capped). Conclusion: inconclusive; needs a rerun on an idle machine. p95 frame time, GPU time and memory are not exposed by this method and were not measured.
+
+## 2026-12-05, 0.1.0-alpha.2 final candidate
+
+`scripts/bench.ps1 -Candidate alpha2-final -Rounds 2 -Cycles 12` ran the same workload in balanced order with no other test client or native build running. Candidate `native-0b14f8a-ee7e530e0cc4`; raw rows in `target/bench-alpha2-final-20261205-124735.jsonl`.
+
+| Round | Variant | Frames | CPU s | CPU ms/frame |
+| --- | --- | ---: | ---: | ---: |
+| 1 | GUI Tween | 1176 | 95.58 | 81.274 |
+| 1 | Vanilla | 1177 | 90.59 | 76.970 |
+| 2 | Vanilla | 1173 | 87.56 | 74.648 |
+| 2 | GUI Tween | 1177 | 100.14 | 85.081 |
+
+The mod runs used 5.6% and 14.0% more process CPU per frame. Rendered frame counts stayed within four frames across runs. Two pairs on this Windows host cannot isolate the cost of the animation from whole-process variation. The test did not measure GPU time, frame-time percentiles or memory.

@@ -40,4 +40,4 @@
 - `alpha2-final` built for Horizon `0b14f8a` using the cached SDK and Rust toolchain. Installed build `native-0b14f8a-ee7e530e0cc4`.
 - Fixed model scissors during the window slide and restricted output scaling to the matching result model and count. Deferred item transforms now finish before tooltip drawing.
 - 22 core tests passed. In a survival Horizon test world, crafted an oak button, picked it up and placed it in hotbar slot 3. Captured a chest stack's hover and tooltip, mouse click, carried sway and rest, and moved the stack into the main inventory. Captures and the resulting inventory are in `target/runs/alpha2-final-items/visual`.
-- Benchmark rerun started with candidate-specific version selection and per-run JSONL records. The remaining cross-client visual checks are tracked in `VISUAL_COMPARISON.md`.
+- Benchmark rerun completed with candidate-specific version selection and per-run JSONL records. Whole-process CPU/frame was 5.6% and 14.0% higher than vanilla across the two pairs. Details in `BENCHMARKS.md`; remaining cross-client visual checks in `VISUAL_COMPARISON.md`.
