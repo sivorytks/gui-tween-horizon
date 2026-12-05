@@ -297,6 +297,18 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
                 return;
             }
         }
+        // Direct interaction or outgoing motion from a slot supersedes any *prior* in-flight
+        // arrivals still targeting that slot (done before pushing the new batch so two-way
+        // SWAP flights don't cancel each other).
+        for c in changes {
+            match c {
+                Change::Pickup(s) | Change::Quick(s) => self.cancel_arrivals_at(*s),
+                Change::Move { from, .. } | Change::PickupAll { from, .. } if cfg.move_item => {
+                    self.cancel_arrivals_at(*from);
+                }
+                _ => {}
+            }
+        }
         for c in changes {
             match c {
                 Change::Pickup(s) if cfg.pickup => {
@@ -342,9 +354,47 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
         }
     }
 
+    fn cancel_arrivals_at(&mut self, slot: usize) {
+        self.flights.retain(|f| f.arrival() != Some(slot));
+        self.fake_items.remove(&slot);
+    }
+
+    /// Drops stale flights and fake items if the live container rolled back (e.g. high server latency
+    /// rejected a move) or removed a slot, preventing ghost/duplicated visual stacks.
+    pub fn reconcile_live(&mut self, live: &HashMap<usize, Content<K>>) {
+        if self.flights.is_empty() && self.fake_items.is_empty() {
+            return;
+        }
+        let fake_items = &self.fake_items;
+        self.flights.retain(|f| {
+            if !live.contains_key(&f.from_slot) {
+                return false;
+            }
+            if let Some(arr) = f.arrival() {
+                let Some(real) = live.get(&arr) else {
+                    return false;
+                };
+                if fake_items.get(&arr).is_some_and(|fake| fake == real) {
+                    return false;
+                }
+            }
+            true
+        });
+        let active_arrivals: Vec<usize> = self.flights.iter().filter_map(Flight::arrival).collect();
+        self.fake_items
+            .retain(|slot, _| active_arrivals.contains(slot));
+    }
+
     /// Advances every animation and flight by `dt` ticks; finished flights update or release fake items
     /// and play the finish punch when landing onto a non-empty fake stack (upstream `ContainerItemTween`).
     pub fn advance(&mut self, dt: f32, cfg: &ItemMotion) {
+        if !cfg.move_item && (!self.flights.is_empty() || !self.fake_items.is_empty()) {
+            self.flights.clear();
+            self.fake_items.clear();
+        }
+        if self.is_idle() {
+            return;
+        }
         self.anims.retain(|_, a| match a {
             Anim::Pickup(t) => {
                 *t += dt;
@@ -397,6 +447,13 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
             {
                 self.fake_items.remove(&arr);
             }
+        }
+        // Invariant: a fake item never survives once no flight targets its slot.
+        if !self.fake_items.is_empty() {
+            let active_arrivals: Vec<usize> =
+                self.flights.iter().filter_map(Flight::arrival).collect();
+            self.fake_items
+                .retain(|slot, _| active_arrivals.contains(slot));
         }
     }
 
@@ -666,5 +723,88 @@ mod tests {
         assert_eq!(s.fx(3, false, 1.2, &cfg).offset, (0.0, 0.0));
         s.advance_same_item(true, false, cfg.same_item_shake_duration, &cfg);
         assert_eq!(s.fx(3, true, 1.2, &cfg).offset, (0.0, 0.0));
+    }
+
+    #[test]
+    fn rapid_pickup_and_server_rollback_clear_fake_items() {
+        let cfg = ItemMotion::default();
+        let mut s = SlotMotion::default();
+        // Start a QUICK_MOVE from slot 0 -> slot 9 (which already holds 5 of item 1).
+        s.start(
+            &[Change::Move {
+                from: 0,
+                to: 9,
+                stack: (1_u8, 10),
+                dest_before: Some((1_u8, 5)),
+                is_swap: false,
+            }],
+            &cfg,
+        );
+        assert_eq!(s.fake_item(9), Some(&Some((1, 5))));
+        // Live container matches the post-move state (slot 9 now has 15): flight stays active.
+        let live_ok = m(&[(0, None), (9, Some((1, 15)))]);
+        s.reconcile_live(&live_ok);
+        assert!(s.has_flights());
+        assert_eq!(s.fake_item(9), Some(&Some((1, 5))));
+
+        // High-latency server rejects and rolls slot 9 back to 5: flight & fake item must vanish immediately.
+        let live_rollback = m(&[(0, Some((1, 10))), (9, Some((1, 5)))]);
+        s.reconcile_live(&live_rollback);
+        assert!(!s.has_flights());
+        assert_eq!(s.fake_item(9), None);
+
+        // Rapid sequence: QUICK_MOVE into slot 9 followed immediately by a direct Pickup on slot 9.
+        s.start(
+            &[Change::Move {
+                from: 0,
+                to: 9,
+                stack: (1_u8, 10),
+                dest_before: None,
+                is_swap: false,
+            }],
+            &cfg,
+        );
+        assert_eq!(s.fake_item(9), Some(&None));
+        s.start(&[Change::Pickup(9)], &cfg);
+        assert!(!s.has_flights());
+        assert_eq!(s.fake_item(9), None);
+    }
+
+    #[test]
+    fn swap_rewind_survives_reconcile_and_clears_on_disable() {
+        let mut cfg = ItemMotion::default();
+        let mut s = SlotMotion::default();
+        // Swap slot 0 (item 1) -> empty slot 1.
+        s.start(
+            &[Change::Move {
+                from: 0,
+                to: 1,
+                stack: (1_u8, 8),
+                dest_before: None,
+                is_swap: true,
+            }],
+            &cfg,
+        );
+        s.advance(3.0, &cfg);
+        // Immediate second swap reverses it back to slot 0.
+        s.start(
+            &[Change::Move {
+                from: 1,
+                to: 0,
+                stack: (1_u8, 8),
+                dest_before: None,
+                is_swap: true,
+            }],
+            &cfg,
+        );
+        // Live container now has item 1 back at slot 0 and slot 1 empty.
+        let live = m(&[(0, Some((1, 8))), (1, None)]);
+        s.reconcile_live(&live);
+        assert!(s.has_flights());
+        assert_eq!(s.fake_item(0), Some(&None));
+        // Disabling move_item mid-flight clears all flights & fake items cleanly.
+        cfg.move_item = false;
+        s.advance(1.0, &cfg);
+        assert!(s.is_idle());
     }
 }

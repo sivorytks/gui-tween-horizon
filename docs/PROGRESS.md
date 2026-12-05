@@ -115,3 +115,40 @@
 - Benchmarks (`target/bench-alpha5-g-20261205-160016.jsonl`, `target/profile-alpha5-g-*.hzperf`): HUD span 0.685 ms/frame enabled default (+0.041 ms vs disabled 0.644 ms), 0.775 ms/frame with Ghost close enabled (+0.090 ms Ghost cost), vs 0.829 ms/frame on `alpha3-final`.
 - Checks: `rustfmt --check` clean, 36 Rust unit tests pass, Clippy `-D warnings` clean, easing parity 31 x 201 samples (< 1e-6).
 - Local tag `v0.1.0-alpha.5` was NOT moved (still at `579ed30`); awaiting user approval before tagging or publishing.
+
+## 2026-12-05 — 0.1.0-beta.1 hardening, polish, container/matrix verification, and Smooth Scrolling 0.1.0 stable compatibility
+
+Transitioned from `cc2330254c5cbc4854bc24929c5f1623cbaa3f73` (`alpha5-g`) to **`0.1.0-beta.1`** (`Cargo.toml`, `horizon-mod.toml`):
+
+### Final 3.4.2 audit & fixes
+- **Fixed chest/container slot `302` false output bounce** (`src/host_native.rs:is_output_slot`): gated slot `302` on `matches!(game.container_kind(), Some(BlockEntity::Furnace(_)))` so it only bounces in furnaces, blast furnaces, and smokers — never in the 3rd slot of chests, barrels, shulker boxes, hoppers, dispensers, or brewing stands (`200` remains crafting output, `650` remains station/merchant output).
+- **Container identity & latency/desync protection** (`src/host_native.rs`, `src/slots.rs`):
+  - Track `ContainerSig` (`screen`, `container` block coordinates, `station` kind+pos, `creative_inventory`) so switching between containers of identical slot count (e.g. chest → barrel or anvil → grindstone) resets `slot_prev`, `slot_pos`, `motion`, `outputs`, and `hover` cleanly.
+  - Added `SlotMotion::cancel_arrivals_at` (before pushing a new batch so two-way `SWAP` flights remain intact) and `SlotMotion::reconcile_live` + `fake_items` invariant in `advance()`, preventing stale fake items or visual item duplication under rapid sequences or high-latency server rollbacks.
+  - Added unit tests for rapid pickup/move interruption, server rollback reconciliation, `SWAP` rewind + reconcile, and `StylePreset` presets (39 unit tests total, all passing).
+- **Settings menu structure, `Style` presets, and in-game Reset** (`src/settings.rs`, `src/native_lib.rs`, `src/host_native.rs`, `src/mixins/settings_changed.rs`):
+  - Added upstream 3.4.2 `style` preset selector (`Default`, `Simple`, `Complete`) matching `NeoforgeGUITweenConfig.applyStylePreset`.
+  - Added `[General] Reset all settings` action toggle; both `style` and `reset_defaults` persist all keys via `store_setting` and refresh the Horizon mod settings page immediately via `native_settings_refresh`.
+  - Organized all 100 settings into clean prefixed sections (`[General]`, `[Window]`, `[Items]`, `[Motion]`, `[Hotbar]`, `[HUD]`, `[Chat]`, `[Boss]`) with non-truncating labels on Horizon's 310 px rows and `.tooltip(...)` descriptions citing 3.4.2 defaults.
+- **Hot-path optimizations without visual change**:
+  - Removed `format!("{:?}", game.screen)` allocations in `animate_key` and `close_key`.
+  - Zero-alloc steady-state slot tracking in `slot_begin` / `items_frame` (avoids cloning `ItemStack` per slot per frame when container contents are unchanged).
+  - Early exits in `animate_window_vertices` and `SlotMotion::advance`; `std::mem::take` for `debug_slots`.
+
+### In-game verification on `beta1-a` / `beta1-final` (`native-0b14f8a-6160591d27ef`)
+- **Settings UI in-game** (`target/runs/beta1-a-settings-ui`): opened Options → Mods → GUI Tween → Config, visually inspected structured categories, cycled `[Window] Open move ease` (`OUT_BACK` → `IN_OUT_BACK`, disk `24`), switched `[General] Style preset` (`Default` → `Simple` → `Complete`), and verified `[General] Reset all settings` restores every setting on disk and in the live UI immediately.
+- **All container types & villager trading** (`target/runs/beta1-a-containers`, `target/runs/beta1-a-containers2`): verified single chest (confirmed slot `302` does NOT output-bounce), barrel (27-slot `ContainerSig` switch), double chest (90 slots), crafting table (`200`), furnace (`302` output after smelting charcoal), anvil (`650`), and villager trading (`minecraft:merchant`, `650` trade result + completing trade).
+- **Rapid action stress test & zero-duplication check** (`target/runs/beta1-a-containers2`): concurrent bossbar hurt + chat message + rapid `shift-click` flights + mid-flight pull-back + `PICKUP_ALL` double-click collect + immediate Escape & reopen; verified exact item conservation (`oak_planks=64`, `cobblestone=32`, `diamond=48`, `carried=null`, 0 duplication/desync).
+- **Close-to-control latency** (`target/runs/beta1-a-close-beta1`, Ghost close enabled): `screen_closed_ms` / `pointer_grabbed_ms` 50–65 ms, `moving_ms` 50–81 ms (vanilla parity preserved).
+- **FPS / resolution / GUI scale matrix** (`target/runs/beta1-a-matrix-*`): visually verified window open + Ghost close, item flights (3D scissor), HUD, and overlays across `960×540 / GUI 1 / 30 FPS`, `1280×720 / GUI 2 / 60 FPS`, and `1280×720 / GUI 3 / 144 FPS`.
+- **Mod compatibility**:
+  - **Published stable Smooth Scrolling `0.1.0`** (`smooth_scrolling-0.1.0-horizon-0b14f8a.hmod`, SHA-256 `16c39e591377a3c9d4e3f66d11589e0108f83f00708622772b55383577e24f62`): built combined `beta1-smooth-010` (`native-0b14f8a-5a4f8732bd33`) and verified normal mode, `Static Selector = true` mode, and Universal Smooth Scrolling on the GUI Tween settings page.
+  - **Zoom (`zoom-3.0.3.hmod`)**: local WASM package compiles and loads alongside GUI Tween without crashes or GUI Tween interference (`target/runs/beta1-a-with-zoom`), though `3.0.3` targets Nightly `f00125f` WASM ABI (`3.0.0` for `0b14f8a` returned 404 on GitHub releases) so Zoom's own FOV hook does not engage on `0b14f8a`.
+  - **Jade and Resourcify**: no published Horizon packages exist in the official `horizon-index.json` catalog (218 entries); not claimed.
+- **Final candidate `beta1-final`**:
+  - Artifact: `target/builds/beta1-final/beta1-final.hmod`
+  - SHA-256: `AA2DF404A97E5C43BD16E58DD4F74CFE40295CD7DC753BF4D98E8CEB2BA34C3C`
+  - Clean isolated profile verification (`target/runs/beta1-final-clean-profile`): zero mod errors in `latest.log`, all defaults, HUD, window open, item flight, and settings UI verified.
+  - Profiled benchmark (`bench-beta1-final-20261205-165611.jsonl`): `beta1-final` render thread `4.712 ms/frame` (vs `alpha5-g` `4.948 ms/frame`, disabled `4.604 ms/frame`; whole-process CPU `76.16 ms/frame` avg vs `alpha5-g` `80.51 ms/frame`).
+  - Quality gates: `rustfmt --check` clean, `39/39` Rust unit tests pass, `clippy --all-targets -- -D warnings` clean, `31×201` easing parity `< 1e-6` (`5772` bit-exact).
+  - Tag `v0.1.0-alpha.5` remains untouched at `579ed30`; awaiting user approval before tagging/publishing `0.1.0-beta.1`.

@@ -3,7 +3,7 @@
 use super::{Game, Screen};
 use gui_tween_core::{
     ease::{Ease, punch},
-    settings::{self, Settings},
+    settings::{self, Settings, StylePreset},
     window::{Frame, WindowState},
 };
 use horizon_client::hud::{Blend, HudBatch, HudVertex};
@@ -46,12 +46,12 @@ struct Ghost {
 thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
 
 /// Upstream animates `AbstractContainerScreen`s; in Horizon those are the inventory and creative screens
-/// (every chest, furnace, crafting table... opens as `Inventory`).
-fn is_animated(name: &str) -> bool {
+/// (every chest, furnace, crafting table, anvil, merchant... opens as `Inventory`).
+fn is_animated(screen: Screen) -> bool {
     let s = settings::current();
-    match name {
-        "Inventory" => s.screen_inventory,
-        "Creative" => s.screen_creative,
+    match screen {
+        Screen::Inventory => s.screen_inventory,
+        Screen::Creative => s.screen_creative,
         _ => false,
     }
 }
@@ -212,10 +212,177 @@ fn load(game: &Game<'_>) {
     settings::publish(s);
 }
 
-pub fn settings_changed(game: &Game<'_>, owner: &str, _key: &str) {
-    if owner == MOD_ID {
-        load(game);
+fn parse_style(raw: Option<String>) -> StylePreset {
+    let Some(v) = raw else {
+        return StylePreset::Default;
+    };
+    let trimmed = v.trim();
+    trimmed
+        .parse::<usize>()
+        .ok()
+        .and_then(StylePreset::from_index)
+        .or_else(|| StylePreset::from_name(trimmed))
+        .unwrap_or(StylePreset::Default)
+}
+
+fn store_all_settings(game: &Game<'_>, s: &Settings, style: StylePreset) {
+    let put_flag = |k: &str, v: bool| {
+        game.store_setting(MOD_ID, k, if v { "true" } else { "false" });
+    };
+    let put_num = |k: &str, v: f32| {
+        game.store_setting(MOD_ID, k, &f64::from(v).to_string());
+    };
+    let put_ease = |k: &str, v: Ease| {
+        game.store_setting(MOD_ID, k, &(v as usize).to_string());
+    };
+    put_flag("enable", s.enable);
+    game.store_setting(MOD_ID, "style", &(style as usize).to_string());
+    put_flag("reset_defaults", false);
+    put_flag("debug_window", s.debug_window);
+    put_flag("window_open", s.window_open);
+    put_num("window_move_x", s.window_move_x);
+    put_num("window_move_y", s.window_move_y);
+    put_num("window_duration", s.window_move_duration);
+    put_ease("window_move_ease", s.window_move_ease);
+    put_num("window_gradient_duration", s.window_gradient_duration);
+    put_ease("window_gradient_ease", s.window_gradient_ease);
+    put_flag("window_close", s.window_close);
+    put_num("close_move_x", s.close_move_x);
+    put_num("close_move_y", s.close_move_y);
+    put_num("close_move_duration", s.close_move_duration);
+    put_ease("close_move_ease", s.close_move_ease);
+    put_num("close_gradient_duration", s.close_gradient_duration);
+    put_ease("close_gradient_ease", s.close_gradient_ease);
+    put_flag("screen_inventory", s.screen_inventory);
+    put_flag("screen_creative", s.screen_creative);
+    put_flag("tooltip", s.tooltip);
+    put_num("tooltip_duration", s.tooltip_duration);
+    put_ease("tooltip_ease", s.tooltip_ease);
+    put_flag("hover", s.hover);
+    put_num("hover_duration", s.hover_duration);
+    put_ease("hover_ease", s.hover_ease);
+    put_num("hover_scale", s.hover_scale);
+    put_flag("click", s.click);
+    put_num("click_scale", s.click_scale);
+    put_num("click_strength", s.click_strength);
+    put_num("click_duration", s.click_duration);
+    put_flag("drag", s.drag);
+    put_num("drag_max_angle", s.drag_params.max_angle);
+    put_num("drag_sensitivity", s.drag_params.sensitivity);
+    put_num("drag_stiffness", s.drag_params.stiffness);
+    put_num("drag_damping", s.drag_params.damping);
+    put_flag("output", s.output);
+    put_num("output_duration", s.output_duration);
+    put_ease("output_ease", s.output_ease);
+    put_flag("item_same", s.items.same_item);
+    put_num("item_same_delay", s.items.same_item_delay);
+    put_num("item_same_duration", s.items.same_item_shake_duration);
+    put_num("item_same_wait", s.items.same_item_shake_wait);
+    put_num("item_same_strength", s.items.same_item_shake_strength);
+    put_num("item_same_frequency", s.items.same_item_shake_frequency);
+    put_flag("item_quick", s.items.quick);
+    put_num("item_quick_duration", s.items.quick_duration);
+    put_flag("item_move", s.items.move_item);
+    put_num("item_move_duration", s.items.move_duration);
+    put_ease("item_move_ease", s.items.move_ease);
+    put_flag("item_finish", s.items.finish);
+    put_num("item_finish_strength", s.items.finish_strength);
+    put_num("item_finish_duration", s.items.finish_duration);
+    put_flag("item_pickup", s.items.pickup);
+    put_num("item_pickup_duration", s.items.pickup_duration);
+    put_ease("item_pickup_ease", s.items.pickup_ease);
+    put_flag("hud_zoom", s.hud_zoom);
+    put_flag("hud_zoom_rewind", s.hud_zoom_rewind);
+    put_num("hud_zoom_in_duration", s.hud.zoom_in_duration);
+    put_ease("hud_zoom_in_ease", s.hud.zoom_in_ease);
+    put_num("hud_zoom_scale", s.hud.zoom_scale);
+    put_num("hud_zoom_out_duration", s.hud.zoom_out_duration);
+    put_ease("hud_zoom_out_ease", s.hud.zoom_out_ease);
+    put_flag("hud_name", s.hud_name);
+    put_num("hud_name_move_duration", s.hud.name_move_duration);
+    put_num("hud_name_move_y", s.hud.name_move_y);
+    put_ease("hud_name_move_ease", s.hud.name_move_ease);
+    put_num("hud_name_alpha_duration", s.hud.name_alpha_duration);
+    put_ease("hud_name_alpha_ease", s.hud.name_alpha_ease);
+    put_flag("hud_attack", s.hud_attack);
+    put_num("hud_attack_angle", s.hud.attack_max_angle);
+    put_flag("hud_use", s.hud_use);
+    put_num("hud_use_strength", s.hud.use_strength);
+    put_flag("hud_selector", s.hud_selector);
+    put_num("hud_selector_speed", s.hud.selector_speed);
+    put_flag("hud_lack", s.hud_lack);
+    put_num("hud_lack_duration", s.hud.lack_duration);
+    put_num("hud_lack_strength", s.hud.lack_shake_strength);
+    put_flag("hud_experience", s.hud_experience);
+    put_num("hud_exp_duration", s.hud.exp_duration);
+    put_ease("hud_exp_ease", s.hud.exp_ease);
+    put_num("hud_exp_scale", s.hud.exp_scale);
+    put_flag("hud_armor", s.hud_armor);
+    put_num("hud_armor_duration", s.hud.armor_duration);
+    put_num("hud_armor_up_scale", s.hud.armor_up_scale);
+    put_ease("hud_armor_up_ease", s.hud.armor_up_ease);
+    put_num("hud_armor_down_strength", s.hud.armor_down_strength);
+    put_flag("chat_open", s.overlay.chat_open);
+    put_flag("chat_close", s.overlay.chat_close);
+    put_flag("chat_message", s.overlay.chat_message);
+    put_num("chat_move", s.overlay.chat_move);
+    put_ease("chat_move_ease", s.overlay.chat_move_ease);
+    put_num("chat_fade", s.overlay.chat_fade);
+    put_ease("chat_fade_ease", s.overlay.chat_fade_ease);
+    put_num("chat_close_speed", s.overlay.chat_close_speed);
+    put_num("message_move", s.overlay.message_move);
+    put_ease("message_move_ease", s.overlay.message_move_ease);
+    put_num("message_fade", s.overlay.message_fade);
+    put_ease("message_fade_ease", s.overlay.message_fade_ease);
+    put_flag("boss_show", s.overlay.boss_show);
+    put_flag("boss_hide", s.overlay.boss_hide);
+    put_flag("boss_shake", s.overlay.boss_shake);
+    put_num("boss_show_move", s.overlay.boss_show_move);
+    put_ease("boss_show_ease", s.overlay.boss_show_ease);
+    put_num("boss_show_fade", s.overlay.boss_show_fade);
+    put_ease("boss_show_fade_ease", s.overlay.boss_show_fade_ease);
+    put_num("boss_hide_move", s.overlay.boss_hide_move);
+    put_ease("boss_hide_ease", s.overlay.boss_hide_ease);
+    put_num("boss_hide_fade", s.overlay.boss_hide_fade);
+    put_ease("boss_hide_fade_ease", s.overlay.boss_hide_fade_ease);
+    put_num("boss_shake_duration", s.overlay.boss_shake_duration);
+    put_num("boss_shake_strength", s.overlay.boss_shake_strength);
+}
+
+fn refresh_settings_ui(game: &mut Game<'_>) {
+    if let Some(idx) = game
+        .settings
+        .mods
+        .installed
+        .iter()
+        .position(|m| m.id == MOD_ID)
+    {
+        game.native_settings_refresh(idx);
     }
+}
+
+pub fn settings_changed(game: &mut Game<'_>, owner: &str, key: &str) {
+    if owner != MOD_ID {
+        return;
+    }
+    if key == "style" {
+        let style = parse_style(game.stored_setting(MOD_ID, "style"));
+        let enable = game
+            .stored_setting(MOD_ID, "enable")
+            .map_or(true, |v| v == "true");
+        let preset = Settings::for_style(style, enable);
+        store_all_settings(game, &preset, style);
+        refresh_settings_ui(game);
+    } else if key == "reset_defaults"
+        && game
+            .stored_setting(MOD_ID, "reset_defaults")
+            .is_some_and(|v| v == "true")
+    {
+        let defaults = Settings::default();
+        store_all_settings(game, &defaults, StylePreset::Default);
+        refresh_settings_ui(game);
+    }
+    load(game);
 }
 
 fn now(h: &mut Host) -> f64 {
@@ -231,11 +398,10 @@ pub fn hud_ticks() -> f32 {
 
 fn animate_key(h: &mut Host, game: &Game<'_>) -> Option<u8> {
     let key = game.screen as u8;
-    if h.key != Some(key) {
-        h.key = Some(key);
-        h.animated = is_animated(&format!("{:?}", game.screen));
-    }
-    h.animated.then_some(key)
+    let animated = is_animated(game.screen);
+    h.key = Some(key);
+    h.animated = animated;
+    animated.then_some(key)
 }
 
 pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
@@ -250,6 +416,9 @@ pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
         i.capture_ranges = fade_items;
         i.slot_fx = None;
         i.flights_drawn = false;
+        i.slot_dirty = false;
+        i.slot_seen = 0;
+        i.slot_now.clear();
         i.debug_slots.clear();
         i.item_ranges.clear();
     });
@@ -289,7 +458,7 @@ fn draw_debug_window(game: &Game<'_>, batch: &mut HudBatch) {
         None => game.screen.id().to_owned(),
     };
     batch.text(&game.gui.atlas, &label, x, y, DEBUG_RED, false);
-    let slots = ITEMS.with_borrow(|i| i.debug_slots.clone());
+    let slots = ITEMS.with_borrow_mut(|i| std::mem::take(&mut i.debug_slots));
     for (slot, sx, sy) in slots {
         batch.text(
             &game.gui.atlas,
@@ -442,6 +611,9 @@ fn animate_window_vertices(
     hgt: f32,
     item_ranges: &[(usize, usize)],
 ) {
+    if frame.dx == 0.0 && frame.dy == 0.0 && frame.alpha == 1.0 && frame.dim == 1.0 {
+        return;
+    }
     let mut items = item_ranges.iter().copied().peekable();
     for (qi, quad) in vertices.chunks_mut(6).enumerate() {
         let first = start + qi * 6;
@@ -480,9 +652,7 @@ fn animate_window_vertices(
 pub fn close_key(game: &Game<'_>, key: KeyCode) -> bool {
     let closes = match key {
         KeyCode::Escape => true,
-        KeyCode::KeyE => {
-            !(format!("{:?}", game.screen) == "Creative" && game.creative_screen.tab().search)
-        }
+        KeyCode::KeyE => !(game.screen == Screen::Creative && game.creative_screen.tab().search),
         _ => false,
     };
     if !closes {
@@ -508,8 +678,29 @@ pub fn close_tick(game: &mut Game<'_>) {
             load(game);
         }
     });
-    items_frame(game.carried.as_ref(), game.cursor);
+    let sig = container_sig(game);
+    items_frame(sig, game.carried.as_ref(), game.cursor);
     frame_prepare(game);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ContainerSig {
+    screen: u8,
+    container: Option<(i32, i32, i32)>,
+    station: Option<(u8, [i32; 3])>,
+    creative_inventory: bool,
+}
+
+fn container_sig(game: &Game<'_>) -> Option<ContainerSig> {
+    if !matches!(game.screen, Screen::Inventory | Screen::Creative) {
+        return None;
+    }
+    Some(ContainerSig {
+        screen: game.screen as u8,
+        container: game.container,
+        station: game.station.as_ref().map(|st| (st.kind as u8, st.pos)),
+        creative_inventory: game.creative_inventory_open(),
+    })
 }
 
 // ---- Item effects ------------------------------------------------------------
@@ -589,6 +780,9 @@ struct Items {
     slot_now: HashMap<usize, Option<(ItemStack, u32)>>,
     slot_prev: HashMap<usize, Option<(ItemStack, u32)>>,
     slot_pos: HashMap<usize, (f32, f32)>,
+    slot_dirty: bool,
+    slot_seen: usize,
+    container_sig: Option<ContainerSig>,
     carried_prev: Option<(ItemStack, u32)>,
     /// Carried state at the last frame where `slot_prev` changed, for PICKUP_ALL diffing across frames.
     carried_at_slots: Option<(ItemStack, u32)>,
@@ -608,7 +802,7 @@ struct Items {
 thread_local! { static ITEMS: RefCell<Items> = RefCell::new(Items::default()); }
 
 /// Per frame (called from `close_tick`, at the start of the frame's layers).
-fn items_frame(carried: Option<&ItemStack>, cursor: (f32, f32)) {
+fn items_frame(sig: Option<ContainerSig>, carried: Option<&ItemStack>, cursor: (f32, f32)) {
     let t = HOST.with_borrow_mut(now);
     ITEMS.with_borrow_mut(|i| {
         if !i.tip_seen {
@@ -623,14 +817,18 @@ fn items_frame(carried: Option<&ItemStack>, cursor: (f32, f32)) {
             ((t - p) as f32 * TICKS_PER_SECOND).clamp(0.0, 10.0)
         });
         let dt = i.dt;
-        for tw in i.hover.values_mut() {
-            tw.advance(dt);
+        if !i.hover.is_empty() {
+            for tw in i.hover.values_mut() {
+                tw.advance(dt);
+            }
+            i.hover.retain(|_, tw| !(tw.finished() && tw.to == 1.0));
         }
-        i.hover.retain(|_, tw| !(tw.finished() && tw.to == 1.0));
-        i.outputs
-            .retain(|_, (_, _, seen)| std::mem::replace(seen, false));
-        for (_, anim, _) in i.outputs.values_mut() {
-            anim.advance(dt);
+        if !i.outputs.is_empty() {
+            i.outputs
+                .retain(|_, (_, _, seen)| std::mem::replace(seen, false));
+            for (_, anim, _) in i.outputs.values_mut() {
+                anim.advance(dt);
+            }
         }
         // Container item motion: classify what changed since the previous drawn frame (upstream reacts to its click packet).
         let s = settings::current();
@@ -639,41 +837,73 @@ fn items_frame(carried: Option<&ItemStack>, cursor: (f32, f32)) {
             i.carried_changed_at = Some(t);
         }
         let recent = i.carried_changed_at.is_some_and(|at| t - at < 0.3);
-        if !i.slot_now.is_empty() {
-            if i.slot_prev.len() == i.slot_now.len() {
-                let changes = classify(
-                    &i.slot_prev,
-                    &i.slot_now,
-                    &i.carried_at_slots,
-                    &carried,
-                    recent,
-                );
-                if !changes.is_empty() {
-                    // Placing a stack with a single-frame move+click skips seeing the slot empty under the cursor;
-                    // clear its hover tween so the placed stack shrinks to rest instead of hovering to 1.2x.
-                    for c in &changes {
-                        if let Change::Pickup(slot) = *c
-                            && let Some(&(sx, sy)) = i.slot_pos.get(&slot)
-                            && cursor.0 >= sx
-                            && cursor.0 < sx + 16.0
-                            && cursor.1 >= sy
-                            && cursor.1 < sy + 16.0
-                        {
-                            let key = (sx as i32, sy as i32);
-                            i.hover.remove(&key);
-                            i.hovered = Some(key);
+        // Reset container motion/hover state immediately when closing or switching containers
+        // (even when the new container has the exact same slot count, e.g. chest -> chest or anvil -> grindstone).
+        if sig != i.container_sig {
+            i.container_sig = sig;
+            i.slot_prev.clear();
+            i.slot_now.clear();
+            i.slot_pos.clear();
+            i.slot_dirty = false;
+            i.slot_seen = 0;
+            i.hover.clear();
+            i.hovered = None;
+            i.outputs.clear();
+            i.motion.clear();
+            i.carried_at_slots = carried.clone();
+        } else if i.slot_seen > 0 {
+            if i.slot_dirty {
+                if i.slot_prev.len() == i.slot_seen && i.slot_now.len() == i.slot_seen {
+                    let changes = classify(
+                        &i.slot_prev,
+                        &i.slot_now,
+                        &i.carried_at_slots,
+                        &carried,
+                        recent,
+                    );
+                    if !changes.is_empty() {
+                        // Placing a stack with a single-frame move+click skips seeing the slot empty under the cursor;
+                        // clear its hover tween so the placed stack shrinks to rest instead of hovering to 1.2x.
+                        for c in &changes {
+                            if let Change::Pickup(slot) = *c
+                                && let Some(&(sx, sy)) = i.slot_pos.get(&slot)
+                                && cursor.0 >= sx
+                                && cursor.0 < sx + 16.0
+                                && cursor.1 >= sy
+                                && cursor.1 < sy + 16.0
+                            {
+                                let key = (sx as i32, sy as i32);
+                                i.hover.remove(&key);
+                                i.hovered = Some(key);
+                            }
                         }
+                        i.motion.start(&changes, &s.items);
+                        i.carried_at_slots = carried.clone();
+                    } else if !recent {
+                        i.carried_at_slots = carried.clone();
                     }
-                    i.motion.start(&changes, &s.items);
+                    i.slot_prev = std::mem::take(&mut i.slot_now);
+                    i.motion.reconcile_live(&i.slot_prev);
+                } else {
+                    i.motion.clear();
                     i.carried_at_slots = carried.clone();
-                } else if !recent {
-                    i.carried_at_slots = carried.clone();
+                    if i.slot_now.len() == i.slot_seen {
+                        i.slot_prev = std::mem::take(&mut i.slot_now);
+                    } else {
+                        i.slot_prev.clear();
+                        i.slot_now.clear();
+                    }
                 }
-            } else {
+            } else if i.slot_seen != i.slot_prev.len() {
+                i.slot_prev.clear();
+                i.slot_pos.clear();
                 i.motion.clear();
                 i.carried_at_slots = carried.clone();
+            } else if !recent {
+                i.carried_at_slots = carried.clone();
             }
-            i.slot_prev = std::mem::take(&mut i.slot_now);
+            i.slot_dirty = false;
+            i.slot_seen = 0;
         } else if !i.slot_prev.is_empty() {
             i.slot_prev.clear();
             i.slot_pos.clear();
@@ -1012,7 +1242,20 @@ pub fn slot_begin(
         if !animated || !s.enable {
             return None;
         }
-        i.slot_now.insert(slot, stack.as_ref().map(kind_of));
+        i.slot_seen += 1;
+        if !i.slot_dirty {
+            let unchanged = i
+                .slot_prev
+                .get(&slot)
+                .is_some_and(|prev| same_content(prev, stack));
+            if !unchanged {
+                i.slot_dirty = true;
+                i.slot_now.clone_from(&i.slot_prev);
+                i.slot_now.insert(slot, stack.as_ref().map(kind_of));
+            }
+        } else {
+            i.slot_now.insert(slot, stack.as_ref().map(kind_of));
+        }
         i.slot_pos.insert(slot, (x, y));
         if s.debug_window {
             i.debug_slots.push((slot, x, y));
@@ -1051,7 +1294,7 @@ pub fn slot_begin(
             return None;
         };
         let mut fx = SlotFx::IDENTITY;
-        if s.output && is_output_slot(slot) {
+        if s.output && is_output_slot(game, slot) {
             use std::collections::hash_map::Entry;
             let create = || OutputAnim::Create(Tween::new(0.0, 1.0, s.output_duration, s.output_ease));
             let anim = match i.outputs.entry(slot) {
@@ -1106,11 +1349,28 @@ fn same_kind(kind: &ItemStack, stack: &ItemStack) -> bool {
     kind.item == stack.item && kind.damage == stack.damage && kind.extra == stack.extra
 }
 
-/// Crafting-grid result in Horizon's slot numbering (`horizon-ctl`: "200 result").
-fn is_output_slot(slot: usize) -> bool {
-    // Horizon ids (measured with GUI_TWEEN_LOG_SLOTS): 200 crafting result, 302 furnace-family output,
-    // 650 result of anvil, smithing, loom, stonecutter, grindstone (matches upstream window_slots).
-    matches!(slot, 200 | 302 | 650)
+fn same_content(prev: &Option<(ItemStack, u32)>, stack: &Option<ItemStack>) -> bool {
+    match (prev, stack) {
+        (None, None) => true,
+        (Some((kind, count)), Some(cur)) => *count == cur.count && same_kind(kind, cur),
+        _ => false,
+    }
+}
+
+/// Output slots matching upstream `window_slots` (and Horizon's slot numbering):
+/// - `200`: 2x2 inventory and 3x3 crafting-table result
+/// - `302`: furnace / blast furnace / smoker output ONLY (in chests, barrels, shulkers, hoppers,
+///   dispensers and brewing stands slot `302` is a normal container slot!)
+/// - `650`: station result (anvil, smithing, loom, stonecutter, grindstone, cartography, merchant)
+fn is_output_slot(game: &Game<'_>, slot: usize) -> bool {
+    match slot {
+        200 | 650 => true,
+        302 => matches!(
+            game.container_kind(),
+            Some(horizon_client::containers::BlockEntity::Furnace(_))
+        ),
+        _ => false,
+    }
 }
 
 // ---- Cursor alignment ------------------------------------------------------

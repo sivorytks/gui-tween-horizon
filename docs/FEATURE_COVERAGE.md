@@ -4,13 +4,13 @@ Status values: not started / implemented / functionally verified / visually comp
 "Timed" means compared with GUI Tween 3.4.2 at the same GUI scale (2), resolution (960x540) and FPS cap (60) with frames
 stamped relative to the input (see `VISUAL_COMPARISON.md`). Source: upstream README and `IGUITweenConfig` at the pinned commit.
 Horizon maps every container (chest, furnace, crafting...) to `Screen::Inventory`, plus `Screen::Creative`.
-State as of candidate `alpha5-g` (2026-12-05).
+State as of candidate `beta1-final` (`0.1.0-beta.1`, 2026-12-05).
 
 | Area | Feature | Upstream toggle | Status |
 | --- | --- | --- | --- |
 | Window | Open slide + item/text fade, backdrop fade | `enableWindow` | visually compared, timed and tick-aligned at 30, 60 and 144 FPS (OutBack slide, InOutSine fade, backdrop curve) |
 | Window | Close slide + fade, close interrupting an open | `enableCloseWindow` (default **off**, as shipped 3.4.2) | visually compared, timed and tick-aligned at 30, 60 and 144 FPS; drawn from a vertex snapshot after the real close, so control returns at once |
-| Window | Control after close | - | functionally verified on `alpha5-g`: close-to-control latency 37-61 ms vs vanilla Horizon 46-55 ms |
+| Window | Control after close | - | functionally verified on `beta1-a`: close-to-control latency 50-65 ms (moving 50-81 ms) vs vanilla Horizon 46-55 ms |
 | Window | Per-screen exclusion | `disableNames` | implemented as two toggles (inventory/containers, creative); Horizon exposes no per-class screen names |
 | Window | Debug window (screen name and slot index overlay) | `enableDebugWindow` | visually verified in survival inventory and creative (`debug_window`, red id at `leftPos+12, topPos-10` / `-30` creative + red slot indices) |
 | Window | JEI/REI/EMI panel animation | `enableJei` | not applicable: no such interfaces in Horizon |
@@ -19,7 +19,7 @@ State as of candidate `alpha5-g` (2026-12-05).
 | Items | Hover reset when a stack is placed under the pointer | `enableHover` | visually compared, timed (both stationary pointer and fast move+click fixed in `alpha5-g`) |
 | Items | Click pulse, carried scale | `enableClickItem` | visually compared, timed (peak 15x17 GUI px in both) |
 | Items | Drag sway + spring | `enableDrag` | visually compared, timed (width peak 15.5 in both, same settle) |
-| Items | Output-slot bounce (200, 302, 650) + add punch | `enableOutput` | visually compared, timed for crafting result (`motion-g2`); furnace/anvil functionally verified; same-item count increase plays `punch(0.3, 1)` |
+| Items | Output-slot bounce (200, furnace-only 302, 650) + add punch | `enableOutput` | visually compared, timed for crafting result (`motion-g2`); chest slot `302` non-bounce, furnace `302`, anvil `650`, and villager trading (`merchant` `650`) verified in `beta1-a-containers2` |
 | Items | Same-item shake | `enableSameItem` | visually compared, timed (`motion-g2`: 400 ms delay, ~400 ms shake, peak diff 145 vs 145.8) |
 | Items | Quick-craft pulse | `enableQuick` | visually compared, timed (`motion-g2`: 1.2x->1.0x over 4 ticks) |
 | Items | Shift-click / swap flight (1.2x flying scale + mid-flight swap rewind) | `enableMove` | visually compared, timed (`motion-g2`: exact curve and 14x14 flying scale match with Java) |
@@ -38,9 +38,9 @@ State as of candidate `alpha5-g` (2026-12-05).
 | Boss bar | Show, hide, hurt shake | `enableBossShow`, `enableBossHide`, `enableBossHurt` | visually compared, timed (`overlays-g2`: show 10 ticks, hide 6 ticks, hurt shake 4 ticks after 100 ms progress lerp) |
 | Easing | 31 easing types | - | parity verified (31 x 201 samples, < 1e-6, 5772 bit-exact) |
 | Data | `window_slots` JSON | - | not applicable: Horizon reports slot ids and positions directly |
-| Config | All toggles, all 23 easing selectors (`SettingSpec::choice`), and all upstream numeric durations/strengths/scales | - | implemented in Horizon settings page (`src/native_lib.rs`, `src/host_native.rs`); JEI and per-class `disableNames` excluded as non-applicable |
-| Compat | Smooth Scrolling 0.1.0-rc.3 | - | visually & functionally verified on `alpha5-g-smooth` (normal + static selector, wheel wrap both directions, number keys, no double animations) |
-| Compat | Other Horizon packages (jade, resourcify, zoom) | - | not tested: packages not cached locally; not claimed |
+| Config | All toggles, `style` presets (`Default`/`Simple`/`Complete`), in-game Reset, all 23 easing selectors (`SettingSpec::choice`), tooltips, and all upstream numeric durations/strengths/scales | `style`, all upstream keys | functionally & visually verified in-game (`beta1-a-settings-ui`, `beta1-final-clean-profile`); JEI and per-class `disableNames` excluded as non-applicable |
+| Compat | Smooth Scrolling `0.1.0` (published stable, `0b14f8a`) | - | visually & functionally verified on `beta1-smooth-010` (normal + `Static Selector = true` + Universal Smooth Scrolling on GUI Tween settings page, no double animations) |
+| Compat | Zoom (`zoom-3.0.3.hmod`), Jade, Resourcify | - | `zoom-3.0.3.hmod` loads alongside GUI Tween without crashes/interference (`beta1-a-with-zoom`), but targets `f00125f` WASM ABI (`3.0.0` for `0b14f8a` returned 404); Jade and Resourcify are not present in Horizon's official `horizon-index.json` catalog (218 mods) — not claimed |
 
 ## Parity summary
 
@@ -52,8 +52,11 @@ selected item name, attack rotation, item use/release, empty-hand shake, experie
 chat open/close/message, boss bar show/hide/hurt.
 
 Verified visually/functionally in Horizon (no timed Java frame trace):
-`PICKUP_ALL` fly-to-cursor, destination fake item on partial-stack merge, output-slot `add` punch, Debug Window (survival + creative),
-Smooth Scrolling 0.1.0-rc.3 normal & static selector compatibility.
+`PICKUP_ALL` fly-to-cursor, destination fake item on partial-stack merge, output-slot `add` punch, Debug Window (survival + creative + all containers),
+all container types (single/double chest with slot `302` fix, barrel `ContainerSig` switch, crafting table, furnace smelt, anvil, villager trading `merchant`),
+rapid stress sequence with exact inventory conservation (0 duplication/desync), in-game settings UI + `Style` presets + Reset,
+multi-FPS/resolution/GUI-scale matrix (`960×540 / GUI 1 / 30 FPS`, `1280×720 / GUI 2 / 60 FPS`, `1280×720 / GUI 3 / 144 FPS`),
+and published stable Smooth Scrolling `0.1.0` (normal, static selector, and Universal Smooth Scrolling).
 
 Not applicable in Horizon (documented, not faked):
 JEI/REI/EMI panel (`enableJei`), per-class `disableNames`, `window_slots` JSON datapack.

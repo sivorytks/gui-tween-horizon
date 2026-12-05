@@ -1,6 +1,6 @@
 id = "gui_tween"
 name = "GUI Tween"
-version = "0.1.0-alpha.5"
+version = "0.1.0-beta.1"
 api = "0.2"
 side = "client"
 capabilities = ["registries"]
@@ -50,7 +50,7 @@ target = "horizon_client::game::native_hooks::base::Game<'_>::native_setting_cha
 kind = "HEAD"
 helper = "src/mixins/settings_changed.rs"
 bindings = [
-    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
     { name = "mod_id", ty = "&str", value = "mod_id" },
     { name = "key", ty = "&str", value = "key" },
 ]

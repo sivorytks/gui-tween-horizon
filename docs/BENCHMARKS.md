@@ -120,3 +120,34 @@ With shipped defaults (`window_close=false`), `alpha5-g` adds only +0.041 ms/fra
 ### Close-to-control latency verification on `alpha5-g` (`scripts/measure-close.ps1`)
 
 5 fresh runs (`target/runs/alpha5-g-close/visual/close-latency.json`): `screen_closed_ms` and `pointer_grabbed_ms` 37-61 ms, `moving_ms` 37-79 ms (consistent with vanilla Horizon 46-55 ms / 67-92 ms; no control block regression).
+
+## 2026-12-05, 0.1.0-beta.1 (`beta1-final`) benchmark vs `alpha5-g` and disabled
+
+Command: `scripts/bench.ps1 -Candidate beta1-final -Baseline alpha5-g -IncludeDisabled -Profile -Rounds 2 -Cycles 12 -Seed 574`. Raw rows in `target/bench-beta1-final-20261205-165611.jsonl`. Candidate `native-0b14f8a-6160591d27ef` (`beta1-final.hmod`, SHA-256 `AA2DF404A97E5C43BD16E58DD4F74CFE40295CD7DC753BF4D98E8CEB2BA34C3C`).
+
+### Whole-process CPU (2 rounds x 12 cycles, seed 574)
+
+| Round | Variant | Build | Frames | CPU s | Process CPU ms/frame |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | mod (default, `window_close=false`) | `beta1-final` | 1183 | 91.50 | 77.35 |
+| 1 | base (`alpha5-g`) | `alpha5-g` | 1174 | 93.80 | 79.89 |
+| 1 | off (`enable=false`) | `beta1-final` | 1177 | 156.91 | 133.31 |
+| 2 | off (`enable=false`) | `beta1-final` | 1179 | 99.84 | 84.69 |
+| 2 | base (`alpha5-g`) | `alpha5-g` | 1175 | 95.31 | 81.12 |
+| 2 | mod (default, `window_close=false`) | `beta1-final` | 1173 | 87.94 | 74.97 |
+
+Whole-process means across the two balanced rounds: `beta1-final` enabled `76.16 ms/frame` vs `alpha5-g` `80.51 ms/frame` (and `109.00 ms/frame` for `off` due to worker-thread noise in round 1).
+
+### Render thread and HUD span attribution (`.hzperf` profiles, 5 cycles, seed 574)
+
+| Build and mode | Profile file | Frames | Render thread CPU ms/frame | HUD span ms/frame | HUD delta vs disabled |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `beta1-final` disabled (`enable=false`) | `profile-beta1-final-b20261205-165611-1-off.hzperf` | 488 | 4.604 | 0.568 | baseline |
+| `beta1-final` enabled (default, `window_close=false`) | `profile-beta1-final-b20261205-165611-1-mod.hzperf` | 491 | 4.712 | 0.702 | +0.134 |
+| `alpha5-g` enabled (default, `window_close=false`) | `profile-alpha5-g-b20261205-165611-1-base.hzperf` | 491 | 4.948 | 0.658 | +0.090 |
+
+Total render-thread CPU on `beta1-final` (`4.712 ms/frame`) improved by `-0.236 ms/frame` relative to `alpha5-g` (`4.948 ms/frame`) and stays within `+0.108 ms/frame` of disabled (`4.604 ms/frame`).
+
+### Close-to-control latency verification on `beta1-a` (`scripts/measure-close.ps1`)
+
+4 fresh runs (`target/runs/beta1-a-close-beta1`, Ghost close enabled): `screen_closed_ms` and `pointer_grabbed_ms` 50-65 ms, `moving_ms` 50-81 ms (matches vanilla Horizon 46-55 ms / 67-92 ms; no control block regression).

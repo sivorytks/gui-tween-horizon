@@ -4,6 +4,51 @@
 use crate::ease::Ease;
 use std::cell::Cell;
 
+/// Upstream `GUITweenStyle` presets (`NeoforgeGUITweenConfig.applyStylePreset`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(usize)]
+pub enum StylePreset {
+    #[default]
+    Default = 0,
+    Simple = 1,
+    Complete = 2,
+}
+
+impl StylePreset {
+    pub const ALL: [Self; 3] = [Self::Default, Self::Simple, Self::Complete];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Default => "Default",
+            Self::Simple => "Simple",
+            Self::Complete => "Complete",
+        }
+    }
+
+    pub const fn from_index(index: usize) -> Option<Self> {
+        match index {
+            0 => Some(Self::Default),
+            1 => Some(Self::Simple),
+            2 => Some(Self::Complete),
+            _ => None,
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        let norm: String = name
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        match norm.as_str() {
+            "default" => Some(Self::Default),
+            "simple" => Some(Self::Simple),
+            "complete" => Some(Self::Complete),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Settings {
     pub enable: bool,
@@ -236,6 +281,31 @@ impl Settings {
     pub fn close_total(&self) -> f32 {
         self.close_move_duration.max(self.close_gradient_duration)
     }
+
+    /// Applies an upstream `GUITweenStyle` preset (`NeoforgeGUITweenConfig.applyStylePreset`),
+    /// preserving `enable`.
+    pub fn for_style(style: StylePreset, enable: bool) -> Self {
+        let mut s = Self {
+            enable,
+            debug_window: false,
+            ..Self::default()
+        };
+        match style {
+            StylePreset::Default => {}
+            StylePreset::Simple => {
+                s.window_move_ease = Ease::OutQuart;
+                s.close_move_ease = Ease::OutQuart;
+                s.items.same_item = false;
+                s.click = false;
+                s.items.finish = false;
+                s.drag = false;
+            }
+            StylePreset::Complete => {
+                s.window_close = true;
+            }
+        }
+        s
+    }
 }
 
 thread_local! { static CURRENT: Cell<Settings> = Cell::new(Settings::default()); }
@@ -298,5 +368,31 @@ impl Default for ItemMotion {
 impl ItemMotion {
     pub fn same_item_cycle(&self) -> f32 {
         self.same_item_delay + self.same_item_shake_duration + self.same_item_shake_wait
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn style_presets_match_upstream_3_4_2() {
+        assert_eq!(
+            Settings::for_style(StylePreset::Default, true),
+            Settings::default()
+        );
+        let simple = Settings::for_style(StylePreset::Simple, true);
+        assert_eq!(simple.window_move_ease, Ease::OutQuart);
+        assert_eq!(simple.close_move_ease, Ease::OutQuart);
+        assert!(!simple.items.same_item);
+        assert!(!simple.click);
+        assert!(!simple.items.finish);
+        assert!(!simple.drag);
+        assert!(!simple.window_close);
+
+        let complete = Settings::for_style(StylePreset::Complete, false);
+        assert!(!complete.enable);
+        assert!(complete.window_close);
+        assert_eq!(complete.window_move_ease, Ease::OutBack);
     }
 }

@@ -196,3 +196,12 @@ Horizon `alpha5-g` (`window_close=true`, `-Probe`) at 30 FPS (`target/parity/win
 ## Remaining unmeasured comparisons
 
 `PICKUP_ALL` fly-to-cursor, destination fake item on non-empty merge, and Debug Window were visually verified in Horizon (`target/runs/alpha5-g-features2/visual`), without a separate timed Java frame capture.
+
+## 0.1.0-beta.1 visual & functional verification (`beta1-a` / `beta1-final`, `beta1-smooth-010`)
+
+Visual inspection (Horizon screenshots, not timed Java parity pairs) was additionally performed across:
+- **Settings UI (`target/runs/beta1-a-settings-ui/visual`)**: verified structured category prefixes (`[General]`, `[Window]`, `[Items]`, `[Motion]`, `[Hotbar]`, `[HUD]`, `[Chat]`, `[Boss]`) with zero label truncation at 960×540 GUI scale 2, live easing cycling, `Style` presets (`Default`/`Simple`/`Complete`), and immediate UI + disk reset via `Reset all settings`.
+- **Container coverage (`target/runs/beta1-a-containers/visual`, `target/runs/beta1-a-containers2/visual`)**: verified single chest (slot `302` no longer triggers false output bounce), barrel (`ContainerSig` reset), double chest (90 slots), crafting table (`200`), furnace smelting (`302`), anvil (`650`), villager trading (`minecraft:merchant`, `650`), and concurrent stress flights (`08-stress-flights-midair.png`: dual in-flight stacks at 1.2× with empty destination slots and zero duplication).
+- **FPS / resolution / GUI scale matrix (`target/runs/beta1-a-matrix-*`)**: visually checked window open, Ghost close, 3D item flight scissor scaling, HUD (armor/XP/attack), and overlays (boss bar + chat) at `960×540 / GUI 1 / 30 FPS`, `1280×720 / GUI 2 / 60 FPS`, and `1280×720 / GUI 3 / 144 FPS`.
+- **Published Smooth Scrolling `0.1.0` (`target/runs/beta1-smooth-010-normal/visual`, `target/runs/beta1-smooth-010-static/visual`)**: verified hotbar selector handoff, empty-slot lack shake on Smooth Scrolling's selector, Static Selector hotbar zoom + inventory flights, and Universal Smooth Scrolling on the GUI Tween settings page.
+- **Clean isolated profile (`target/runs/beta1-final-clean-profile/visual`)**: verified out-of-the-box defaults, window open fade/slide, shift-click flight, and Mod Settings page with zero mod errors in `latest.log`.
