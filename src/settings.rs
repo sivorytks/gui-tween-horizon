@@ -37,6 +37,14 @@ pub struct Settings {
     pub output: bool,
     pub output_duration: f32,
     pub output_ease: Ease,
+    pub hud_zoom: bool,
+    pub hud_name: bool,
+    pub hud_attack: bool,
+    pub hud_use: bool,
+    pub hud_selector: bool,
+    pub hud_lack: bool,
+    pub hud_experience: bool,
+    pub hud_armor: bool,
 }
 
 impl Default for Settings {
@@ -73,6 +81,14 @@ impl Default for Settings {
             output: true,
             output_duration: 5.0,
             output_ease: Ease::OutBack,
+            hud_zoom: true,
+            hud_name: true,
+            hud_attack: true,
+            hud_use: true,
+            hud_selector: true,
+            hud_lack: true,
+            hud_experience: true,
+            hud_armor: true,
         }
     }
 }

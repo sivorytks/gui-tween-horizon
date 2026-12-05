@@ -5,6 +5,7 @@
 
 pub mod drag;
 pub mod ease;
+pub mod hotbar;
 pub mod settings;
 pub mod tween;
 pub mod window;

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.3 (development)
+
+- Added the Java-style selected item zoom, selected name entrance, attack rotation, item-use scale, experience level pulse, armor transitions and empty-hand selector shake.
+- Added selector movement with wheel wrapping. A loaded Smooth Scrolling package owns selection movement in a combined build.
+- Added a Java reference fixture that captures inventory effects from the game framebuffer.
+
 ## 0.1.0-alpha.2 (unreleased, not published)
 - Fix: 3D item scissors follow sliding windows; output bounce stays scoped to the result and its count.
 - Fix: the window fade now applies to text and item models only; panel sprites stay opaque, as upstream (`pushAlpha`). Found by frame comparison with GUI Tween 3.4.2.

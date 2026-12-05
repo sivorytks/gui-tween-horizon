@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: MIT
+// Test-only NeoForge fixture. Compile into the isolated Java reference profile.
+package guitween.reference;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.common.NeoForge;
+
+@Mod("tween_reference_capture")
+public final class ReferenceCapture {
+    private static final Path OUTPUT = Path.of("frames");
+    private long started;
+    private int phase;
+    private int frame;
+    private long nextCapture;
+    private boolean pressed;
+
+    public ReferenceCapture() {
+        NeoForge.EVENT_BUS.addListener(this::afterFrame);
+    }
+
+    private void afterFrame(RenderFrameEvent.Post event) {
+        Minecraft game = Minecraft.getInstance();
+        if (game.player == null || phase == 7) return;
+        long now = System.nanoTime();
+        if (phase == 0) {
+            if (started == 0) {
+                started = now;
+                game.player.connection.sendCommand("gamemode survival");
+                game.player.connection.sendCommand("item replace entity @s hotbar.0 with minecraft:chest 2");
+            }
+            if (now - started < 1_000_000_000L) return;
+            if (!game.player.getInventory().getItem(0).is(Items.CHEST)) {
+                game.player.getInventory().setItem(0, new ItemStack(Items.CHEST, 2));
+            }
+            InventoryScreen inventory = new InventoryScreen(game.player);
+            game.setScreenAndShow(inventory);
+            point(game, inventory.getLeftPos() - 8, inventory.getTopPos() + 149);
+            begin(now);
+            return;
+        }
+        if (!(game.gui.screen() instanceof InventoryScreen inventory)) return;
+        int x = inventory.getLeftPos() + 16;
+        int y = inventory.getTopPos() + 149;
+        long elapsed = (now - started) / 1_000_000L;
+        if (phase == 1 && elapsed >= 600) {
+            capture(game, "baseline", elapsed);
+            point(game, x, y);
+            begin(now);
+        } else if (phase == 2) {
+            capture(game, "hover", elapsed);
+            if (elapsed >= 420) {
+                button(game, true);
+                begin(now);
+            }
+        } else if (phase == 3) {
+            capture(game, "pickup", elapsed);
+            if (pressed) button(game, false);
+            if (elapsed >= 350) {
+                if (inventory.getMenu().getCarried().isEmpty()) {
+                    throw new IllegalStateException("Java fixture did not pick up the chest stack");
+                }
+                point(game, x + 40, y - 22);
+                begin(now);
+            }
+        } else if (phase == 4) {
+            capture(game, "drag", elapsed);
+            if (elapsed >= 600) {
+                button(game, true);
+                begin(now);
+            }
+        } else if (phase == 5) {
+            if (pressed) button(game, false);
+            if (elapsed >= 300) {
+                if (!inventory.getMenu().getCarried().isEmpty()) {
+                    throw new IllegalStateException("Java fixture did not place the chest stack");
+                }
+                capture(game, "placed", elapsed);
+                begin(now);
+            }
+        } else if (phase == 6 && elapsed >= 450) {
+            phase = 7;
+            game.stop();
+        }
+    }
+
+    private void begin(long now) {
+        phase++;
+        started = now;
+        frame = 0;
+        nextCapture = 0;
+    }
+
+    private void capture(Minecraft game, String name, long elapsed) {
+        if (elapsed < nextCapture) return;
+        nextCapture = elapsed + 12;
+        Path file = OUTPUT.resolve("%s-%02d-%04d.png".formatted(name, frame++, elapsed));
+        Screenshot.takeScreenshot(game.gameRenderer.mainRenderTarget(), image -> {
+            try (image) {
+                Files.createDirectories(OUTPUT);
+                image.writeToFile(file);
+            } catch (Exception error) {
+                throw new IllegalStateException("Could not save Java reference frame " + file, error);
+            }
+        });
+    }
+
+    private static void point(Minecraft game, int x, int y) {
+        var window = game.getWindow();
+        int scale = window.getGuiScale();
+        game.mouseHandler.onMove(window.handle(), x * scale, y * scale, 0, 0);
+    }
+
+    private void button(Minecraft game, boolean down) {
+        // Minecraft 26.3 receives SDL's left mouse button (1).
+        game.mouseHandler.onButton(game.getWindow().handle(), new MouseButtonInfo(1, 0), down ? 1 : 0);
+        pressed = down;
+    }
+}

@@ -6,7 +6,7 @@
 #[path = "lib.rs"]
 mod core_logic;
 
-pub use core_logic::{drag, ease, settings, tween, window};
+pub use core_logic::{drag, ease, hotbar, settings, tween, window};
 
 #[derive(Default)]
 struct GuiTween;
@@ -33,6 +33,14 @@ impl mod_api::Hooks for GuiTween {
             mod_api::SettingSpec::toggle("drag", "Items / Drag sway", d.drag),
             mod_api::SettingSpec::toggle("output", "Items / Output slot bounce", d.output),
             mod_api::SettingSpec::range("output_duration", "Items / Output bounce duration (ticks)", 0.0, 40.0, 1.0, d.output_duration as f64),
+            mod_api::SettingSpec::toggle("hud_zoom", "Hotbar / Selected item zoom", d.hud_zoom),
+            mod_api::SettingSpec::toggle("hud_name", "Hotbar / Selected item name", d.hud_name),
+            mod_api::SettingSpec::toggle("hud_attack", "Hotbar / Attack rotation", d.hud_attack),
+            mod_api::SettingSpec::toggle("hud_use", "Hotbar / Item use pulse", d.hud_use),
+            mod_api::SettingSpec::toggle("hud_selector", "Hotbar / Selection movement", d.hud_selector),
+            mod_api::SettingSpec::toggle("hud_lack", "Hotbar / Empty hand shake", d.hud_lack),
+            mod_api::SettingSpec::toggle("hud_experience", "HUD / Experience level", d.hud_experience),
+            mod_api::SettingSpec::toggle("hud_armor", "HUD / Armor change", d.hud_armor),
         ];
         for spec in specs {
             registrar.register_setting(spec).expect("invalid GUI Tween setting declaration");

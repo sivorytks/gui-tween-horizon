@@ -63,6 +63,14 @@ fn load(game: &Game<'_>) {
     num("click_strength", &mut s.click_strength);
     num("click_duration", &mut s.click_duration);
     num("output_duration", &mut s.output_duration);
+    flag("hud_zoom", &mut s.hud_zoom);
+    flag("hud_name", &mut s.hud_name);
+    flag("hud_attack", &mut s.hud_attack);
+    flag("hud_use", &mut s.hud_use);
+    flag("hud_selector", &mut s.hud_selector);
+    flag("hud_lack", &mut s.hud_lack);
+    flag("hud_experience", &mut s.hud_experience);
+    flag("hud_armor", &mut s.hud_armor);
     // Development knob: slow every animation down (used for frame-by-frame inspection).
     if let Some(k) = std::env::var("GUI_TWEEN_TIME_SCALE")
         .ok()
@@ -96,6 +104,10 @@ fn now(h: &mut Host) -> f64 {
         .as_secs_f64()
 }
 
+pub fn hud_ticks() -> f32 {
+    (HOST.with_borrow_mut(now) * f64::from(TICKS_PER_SECOND)) as f32
+}
+
 fn animate_key(h: &mut Host, game: &Game<'_>) -> Option<u8> {
     let key = game.screen as u8;
     if h.key != Some(key) {
@@ -107,10 +119,6 @@ fn animate_key(h: &mut Host, game: &Game<'_>) -> Option<u8> {
 
 pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
     HOST.with_borrow_mut(|h| {
-        if !h.loaded {
-            h.loaded = true;
-            load(game);
-        }
         let _ = animate_key(h, game);
         h.frame = h.cache.map(|f| (f, batch.vertices.len()));
     });
@@ -200,6 +208,12 @@ pub fn close_key(game: &Game<'_>, key: KeyCode) -> bool {
 
 /// Runs the real close once the animation has finished. Called every frame with `&mut Game`.
 pub fn close_tick(game: &mut Game<'_>) {
+    HOST.with_borrow_mut(|h| {
+        if !h.loaded {
+            h.loaded = true;
+            load(game);
+        }
+    });
     items_frame();
     frame_prepare(game);
     let due = HOST.with_borrow_mut(|h| {
@@ -240,6 +254,7 @@ struct Pending {
     angle: f32,
     /// Only the count glyphs (decorations) instead of the whole range.
     text_only: bool,
+    decoration: Option<(f32, f32)>,
 }
 
 #[derive(Default)]
@@ -398,7 +413,7 @@ fn near(pos: [f32; 2], centre: (f32, f32)) -> bool {
 }
 
 /// Apply every deferred transform; the range ends where the next draw begins.
-fn flush_pending(batch: &mut HudBatch) {
+pub fn flush_pending(batch: &mut HudBatch) {
     if let Some(p) = ITEMS.with_borrow_mut(|i| i.pending.take()) {
         transform_range(batch, p.start, p.centre, p.scale, p.angle, p.text_only);
     }
@@ -406,9 +421,22 @@ fn flush_pending(batch: &mut HudBatch) {
 
 // ---- Item hover / carried item / output slots -------------------------------
 
-pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
+pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f32, y: f32) {
     flush_pending(batch);
     let model_start = batch.vertices.len();
+    if let Some((zoom, scale, angle)) = super::gui_tween_hud::item(game, stack) {
+        if zoom != 1.0 || scale != 1.0 || angle != 0.0 {
+            ITEMS.with_borrow_mut(|i| i.cur = Some(Pending {
+                start: model_start,
+                centre: (x + 8.0, y + 8.0),
+                scale: scale * zoom,
+                angle,
+                text_only: false,
+                decoration: Some((zoom, 0.0)),
+            }));
+        }
+        return;
+    }
     ITEMS.with_borrow_mut(|i| i.item_start = Some(model_start));
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
@@ -451,6 +479,7 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
                     scale,
                     angle,
                     text_only: false,
+                    decoration: None,
                 });
             }
         });
@@ -485,6 +514,7 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
                 scale,
                 angle: 0.0,
                 text_only: false,
+                decoration: None,
             });
         }
     });
@@ -503,10 +533,16 @@ pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
         return;
     };
     transform_range(batch, p.start, p.centre, p.scale, p.angle, false);
+    let (scale, angle) = p.decoration.unwrap_or((p.scale, p.angle));
+    if scale == 1.0 && angle == 0.0 {
+        return;
+    }
     ITEMS.with_borrow_mut(|i| {
         i.pending = Some(Pending {
             start: end,
             text_only: true,
+            scale,
+            angle,
             ..p
         })
     });

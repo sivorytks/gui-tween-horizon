@@ -2,7 +2,7 @@
 
 Pinned SDK: Horizon `0b14f8a` (nightly 2026-11-18, Minecraft 26.3). Record only confirmed limitations, with the evidence path.
 
-Evidence root: `C:\Users\admin\Desktop\smooth scrolling port\references\horizon\0b14f8a-sdk` (`api/points.json`) and `...\0b14f8a-source` (Horizon source).
+Current evidence: `target/launcher-home/native/prebuilt-package/points.json` and the pinned Horizon checkout in `target/launcher-home/native/source/0b14f8acfd97fa2c750e42795249dcc981178ca4`.
 
 | Date | Limitation | Evidence | Workaround |
 | --- | --- | --- | --- |
@@ -15,4 +15,4 @@ Evidence root: `C:\Users\admin\Desktop\smooth scrolling port\references\horizon\
 - Cursor/hit testing in Horizon is independent of the vertex transform, so slot hit areas stay at the final (untransformed) position; must be verified in game.
 
 ## Still unknown
-Cancelling `close_screen` to run a close animation, item-slot hover scale without double draw, config UI beyond `SettingSpec`.
+Config UI beyond `SettingSpec`. The current close animation intercepts the key path. Native HUD layer hooks give the port access to the actual batch of vertices, and the health HUD hook supplies the computed armor value.

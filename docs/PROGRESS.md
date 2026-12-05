@@ -40,4 +40,13 @@
 - `alpha2-final` built for Horizon `0b14f8a` using the cached SDK and Rust toolchain. Installed build `native-0b14f8a-ee7e530e0cc4`.
 - Fixed model scissors during the window slide and restricted output scaling to the matching result model and count. Deferred item transforms now finish before tooltip drawing.
 - 22 core tests passed. In a survival Horizon test world, crafted an oak button, picked it up and placed it in hotbar slot 3. Captured a chest stack's hover and tooltip, mouse click, carried sway and rest, and moved the stack into the main inventory. Captures and the resulting inventory are in `target/runs/alpha2-final-items/visual`.
+- Smelted raw iron and moved the furnace result from slot 302 into the hotbar. Renamed an iron sword in the anvil, picked it up from slot 650 and placed it in the hotbar with its name intact. Captures and final inventory in `target/runs/alpha2-final-stations-b/visual`.
 - Benchmark rerun completed with candidate-specific version selection and per-run JSONL records. Whole-process CPU/frame was 5.6% and 14.0% higher than vanilla across the two pairs. Details in `BENCHMARKS.md`; remaining cross-client visual checks in `VISUAL_COMPARISON.md`.
+
+## 2026-12-05 alpha.3 development candidates
+
+- Implemented the Java HUD effects for selected item zoom and name, attack rotation, item use, experience level, armor and empty hand. The GUI Tween selector moves on its own and leaves selector movement to Smooth Scrolling when that package is loaded.
+- `alpha3-b` built and ran as `native-0b14f8a-597e73c4551f`. Captured number-key selection, sword attack, bow draw/hold/release, XP change, equipping and removing a diamond chestplate, and dropping the last selected item. Evidence in `target/runs/alpha3-b-hud/visual`. 25 core tests pass.
+- `alpha3-smooth` built using the existing Smooth Scrolling rc.3 package as `native-0b14f8a-b9fa9b75e4a5`. Verified wheel wrap in both directions and number selection in Horizon. Evidence in `target/runs/alpha3-smooth-wheel/visual`.
+- Java item capture runs from `scripts/parity/run-reference-items.ps1` against GUI Tween 3.4.2 in an isolated game directory. Existing profiles, packages and SDK are reused as inputs.
+- Pending before alpha.3 release: Java capture of the HUD effects, static-selector compatibility and the opt-in zoom rewind transition. See `FEATURE_COVERAGE.md` and `VISUAL_COMPARISON.md`.

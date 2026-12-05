@@ -28,6 +28,19 @@ Port: candidate `alpha2-n` in Horizon (Minecraft 26.3 data).
 - Smooth Swapping 0.9.11 exists only for Java/NeoForge/Fabric; there is no Horizon build, so compatibility inside Horizon
   cannot be tested.
 
-## Not compared
-Hover scale curve, tooltip fade curve, click pulse curve and drag spring frame by frame; same-item shake and quick-craft are
-not ported.
+## Chest stack frame sequences
+
+Horizon `alpha2-final`: `target/runs/alpha2-final-items/visual`. Java 3.4.2: `target/java-ref/alpha2-items-final/frames`, captured with `scripts/parity/run-reference-items.ps1 -Name alpha2-items-final`. The Java fixture drives the inventory within the game and reads its framebuffer. GUI scales were 1 in Horizon and 2 in Java.
+
+| Effect | Java | Horizon |
+| --- | --- | --- |
+| Hover scale | Chest model grows from about 11 × 12.5 to 13 × 15 GUI px | Chest model grows from 12 × 13 to 14 × 15 GUI px |
+| Tooltip | Chest text fades in over the captured sequence and reaches full opacity | Chest text fades in and reaches full opacity; screen layout places it at a different offset |
+| Pickup pulse | Chest grows from 15 to 17.5 GUI px high and returns to 15 | The first two captured frames grow from about 15 to 17 GUI px high; the held stack then returns to rest |
+| Sway and spring | Pointer step tilts the stack; the model returns to its upright shape by the later frames | Same visible tilt and return. The stack remains attached to the pointer and can be placed in another slot |
+
+These are frame-sequence comparisons. Screenshot intervals varied and the cursor travel was not pixel-identical between clients. The captures resolve direction, amplitude at the sampled frames and the settled pose. They do not establish numerical curve or per-frame timing parity.
+
+## Remaining visual comparisons
+
+The alpha.3 HUD captures verify behavior in Horizon. Comparison with the running Java HUD and the combined build's static selector setting remain open. Same-item shake and quick-craft are outside this candidate's implemented coverage.

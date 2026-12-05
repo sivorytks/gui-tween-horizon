@@ -1,6 +1,6 @@
 id = "gui_tween"
 name = "GUI Tween"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 api = "0.2"
 side = "client"
 capabilities = ["registries"]
@@ -17,6 +17,12 @@ id = "host"
 file = "crates/horizon-client/src/game/interface/options.rs"
 name = "gui_tween_host"
 source = "src/host_native.rs"
+
+[[native.module]]
+id = "hud_host"
+file = "crates/horizon-client/src/game/interface/options.rs"
+name = "gui_tween_hud"
+source = "src/hud_native.rs"
 
 [[native.mixin]]
 id = "window_begin"
@@ -88,6 +94,7 @@ helper = "src/mixins/item_begin.rs"
 bindings = [
     { name = "game", ty = "&Game<'_>", value = "self" },
     { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
+    { name = "stack", ty = "&ItemStack", value = "stack" },
     { name = "x", ty = "f32", value = "x" },
     { name = "y", ty = "f32", value = "y" },
 ]
@@ -127,4 +134,61 @@ bindings = [
     { name = "stack", ty = "&Option<ItemStack>", value = "stack" },
     { name = "x", ty = "f32", value = "x" },
     { name = "y", ty = "f32", value = "y" },
+]
+
+[[native.mixin]]
+id = "hud_begin"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_gui_layer_pre"
+kind = "RETURN"
+helper = "src/mixins/hud_begin.rs"
+bindings = [
+    { name = "original", ty = "()", value = "$value" },
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "layer", ty = "&str", value = "layer" },
+    { name = "draw", ty = "&HudBatch", value = "&*draw" },
+    { name = "canceled", ty = "&bool", value = "&*canceled" },
+]
+
+[[native.mixin]]
+id = "hud_end"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_gui_layer_post"
+kind = "RETURN"
+helper = "src/mixins/hud_end.rs"
+bindings = [
+    { name = "original", ty = "()", value = "$value" },
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "layer", ty = "&str", value = "layer" },
+    { name = "draw", ty = "&mut HudBatch", value = "&mut *draw" },
+]
+
+[[native.mixin]]
+id = "hud_interaction"
+target = "horizon_client::game::native_hooks::interaction::Game<'_>::native_interaction_key_mapping_triggered"
+kind = "RETURN"
+helper = "src/mixins/hud_interaction.rs"
+bindings = [
+    { name = "original", ty = "()", value = "$value" },
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "key", ty = "InteractionKey", value = "key" },
+    { name = "hand", ty = "Hand", value = "hand" },
+    { name = "canceled", ty = "&bool", value = "&*canceled" },
+]
+
+[[native.mixin]]
+id = "hud_wheel"
+target = "horizon_client::game::play_input::Game<'_>::hotbar_wheel_step"
+kind = "HEAD"
+helper = "src/mixins/hud_wheel.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "&*self" },
+    { name = "wheel", ty = "i32", value = "wheel" },
+]
+
+[[native.mixin]]
+id = "hud_health"
+target = "horizon_client::game::native_hooks::base::Game<'_>::native_health_hud"
+kind = "HEAD"
+helper = "src/mixins/hud_health.rs"
+bindings = [
+    { name = "inputs", ty = "&mod_api::client::hud_layout::HealthInputs", value = "inputs" },
 ]
