@@ -76,7 +76,7 @@ kind = "HEAD"
 helper = "src/mixins/tooltip_begin.rs"
 bindings = [
     { name = "game", ty = "&Game<'_>", value = "&*self" },
-    { name = "batch", ty = "&HudBatch", value = "&*batch" },
+    { name = "batch", ty = "&mut HudBatch", value = "&mut *batch" },
     { name = "stack", ty = "&ItemStack", value = "stack" },
 ]
 

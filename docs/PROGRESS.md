@@ -33,3 +33,11 @@
 - Prism install was broken by its updater (exe missing); a portable Prism 11.1.1 (SHA256 checked) lives in `target/tools-ext/` and is
   started with `--dir %APPDATA%\PrismLauncher`.
 - Benchmark rerun on an idle machine still pending.
+
+## 2026-12-05 alpha.2 final candidate
+
+- Codex handoff complete. `AGENTS.md` records the workflow and specialist roles. The Claude configuration is preserved. The clean handoff commit was `92a8dec`; no game or benchmark process remained.
+- `alpha2-final` built for Horizon `0b14f8a` using the cached SDK and Rust toolchain. Installed build `native-0b14f8a-ee7e530e0cc4`.
+- Fixed model scissors during the window slide and restricted output scaling to the matching result model and count. Deferred item transforms now finish before tooltip drawing.
+- 22 core tests passed. In a survival Horizon test world, crafted an oak button, picked it up and placed it in hotbar slot 3. Captured a chest stack's hover and tooltip, mouse click, carried sway and rest, and moved the stack into the main inventory. Captures and the resulting inventory are in `target/runs/alpha2-final-items/visual`.
+- Benchmark rerun started with candidate-specific version selection and per-run JSONL records. The remaining cross-client visual checks are tracked in `VISUAL_COMPARISON.md`.

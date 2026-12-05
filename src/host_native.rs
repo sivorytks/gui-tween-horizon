@@ -124,8 +124,16 @@ pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
         return;
     };
     let (w, hgt) = (batch.width, batch.height);
+    let viewport = [batch.width * batch.scale, batch.height * batch.scale];
+    for (range, blend) in &mut batch.blends {
+        if range.start as usize >= start {
+            if let Blend::Depth(scissor) | Blend::DepthGlint(scissor) = blend {
+                *scissor = map_scissor(*scissor, viewport, [0.0; 2], 1.0, [frame.dx * batch.scale, frame.dy * batch.scale]);
+            }
+        }
+    }
     let items = ITEMS.with_borrow_mut(|i| std::mem::take(&mut i.item_ranges));
-    let in_item = |idx: usize| items.iter().any(|&(a, b)| idx >= a && idx < b);
+    let mut items = items.into_iter().peekable();
     let Some(vertices) = batch.vertices.get_mut(start..) else {
         return;
     };
@@ -146,7 +154,10 @@ pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
             (frame.dx, frame.dy, frame.alpha)
         };
         // Upstream fades items and text only (`pushAlpha`); panel sprites and fills stay opaque.
-        let fades = backdrop || in_item(first);
+        while items.peek().is_some_and(|&(_, end)| end <= first) {
+            items.next();
+        }
+        let fades = backdrop || items.peek().is_some_and(|&(begin, _)| begin <= first);
         for v in quad.iter_mut() {
             v.pos[0] += dx;
             v.pos[1] += dy;
@@ -229,8 +240,6 @@ struct Pending {
     angle: f32,
     /// Only the count glyphs (decorations) instead of the whole range.
     text_only: bool,
-    /// False until the draw call it belongs to has started (a slot's own model draws after `slot_begin`).
-    armed: bool,
 }
 
 #[derive(Default)]
@@ -242,13 +251,13 @@ struct Items {
     tip_start: Option<usize>,
     hover: HashMap<(i32, i32), Tween>,
     hovered: Option<(i32, i32)>,
-    pending: Vec<Pending>,
+    pending: Option<Pending>,
     cur: Option<Pending>,
     drag: DragTween,
     carried_seen: bool,
     click_start: Option<f64>,
     outputs: HashMap<usize, (ItemStack, Tween, bool)>,
-    slot_start: Option<(usize, usize, f32, f32)>,
+    output_model: Option<(f32, f32, f32)>,
     /// Vertex ranges of item models drawn this frame: the window fade applies to items and text only (upstream `pushAlpha`).
     item_start: Option<usize>,
     item_ranges: Vec<(usize, usize)>,
@@ -284,7 +293,8 @@ fn items_frame() {
     });
 }
 
-pub fn tooltip_begin(game: &Game<'_>, batch: &HudBatch, stack: &ItemStack) {
+pub fn tooltip_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack) {
+    flush_pending(batch);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
     if !animated || !s.enable || !s.tooltip {
@@ -298,6 +308,21 @@ pub fn tooltip_begin(game: &Game<'_>, batch: &HudBatch, stack: &ItemStack) {
         }
         i.tip_start = Some(batch.vertices.len());
     });
+}
+
+fn map_scissor(
+    rect: [u32; 4],
+    viewport: [f32; 2],
+    pivot: [f32; 2],
+    scale: f32,
+    offset: [f32; 2],
+) -> [u32; 4] {
+    let map = |axis: usize, value: f32| (value - pivot[axis]) * scale + pivot[axis] + offset[axis];
+    let left = map(0, rect[0] as f32).floor().clamp(0.0, viewport[0]);
+    let top = map(1, rect[1] as f32).floor().clamp(0.0, viewport[1]);
+    let right = map(0, rect[0] as f32 + rect[2] as f32).ceil().clamp(left, viewport[0]);
+    let bottom = map(1, rect[1] as f32 + rect[3] as f32).ceil().clamp(top, viewport[1]);
+    [left as u32, top as u32, (right - left) as u32, (bottom - top) as u32]
 }
 
 fn tooltip_end(batch: &mut HudBatch) {
@@ -355,22 +380,13 @@ fn transform_range(
     }
     // A rotated, scaled 16x16 box fits in a square of side 16 * scale * (|sin| + |cos|).
     let grow = (scale * (sin.abs() + cos.abs())).max(scale);
-    let widen = |c: [u32; 4]| {
-        let (x, y, w, h) = (c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32);
-        let (mx, my) = (cx * px, cy * px);
-        let nx = mx + (x - mx) * grow;
-        let ny = my + (y - my) * grow;
-        [
-            nx.max(0.0) as u32,
-            ny.max(0.0) as u32,
-            (w * grow).ceil() as u32,
-            (h * grow).ceil() as u32,
-        ]
-    };
+    let viewport = [batch.width * px, batch.height * px];
     for (range, blend) in batch.blends.iter_mut() {
         if range.start as usize >= start {
             match blend {
-                Blend::Depth(c) | Blend::DepthGlint(c) => *c = widen(*c),
+                Blend::Depth(c) | Blend::DepthGlint(c) => {
+                    *c = map_scissor(*c, viewport, [cx * px, cy * px], grow, [0.0; 2]);
+                }
                 _ => {}
             }
         }
@@ -383,18 +399,7 @@ fn near(pos: [f32; 2], centre: (f32, f32)) -> bool {
 
 /// Apply every deferred transform; the range ends where the next draw begins.
 fn flush_pending(batch: &mut HudBatch) {
-    flush_where(batch, true);
-}
-
-fn flush_where(batch: &mut HudBatch, armed_only: bool) {
-    let list: Vec<Pending> = ITEMS.with_borrow_mut(|i| {
-        let (go, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut i.pending)
-            .into_iter()
-            .partition(|p| p.armed || !armed_only);
-        i.pending = keep;
-        go
-    });
-    for p in list {
+    if let Some(p) = ITEMS.with_borrow_mut(|i| i.pending.take()) {
         transform_range(batch, p.start, p.centre, p.scale, p.angle, p.text_only);
     }
 }
@@ -405,7 +410,6 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
     flush_pending(batch);
     let model_start = batch.vertices.len();
     ITEMS.with_borrow_mut(|i| i.item_start = Some(model_start));
-    ITEMS.with_borrow_mut(|i| i.pending.iter_mut().for_each(|p| p.armed = true));
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
     if !animated || !s.enable {
@@ -413,7 +417,7 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
     }
     let t = HOST.with_borrow_mut(now);
     let (cx, cy) = game.cursor;
-    let carried = (cx - 8.0 - x).abs() < 0.01 && (cy - 8.0 - y).abs() < 0.01;
+    let carried = game.carried.is_some() && (cx - 8.0 - x).abs() < 0.01 && (cy - 8.0 - y).abs() < 0.01;
     let start = batch.vertices.len();
     let centre = (x + 8.0, y + 8.0);
     if carried {
@@ -447,16 +451,12 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
                     scale,
                     angle,
                     text_only: false,
-                    armed: true,
                 });
             }
         });
         return;
     }
-    if !s.hover {
-        return;
-    }
-    let over = cx >= x && cx < x + 16.0 && cy >= y && cy < y + 16.0;
+    let over = s.hover && cx >= x && cx < x + 16.0 && cy >= y && cy < y + 16.0;
     let key = (x as i32, y as i32);
     ITEMS.with_borrow_mut(|i| {
         if over && i.hovered != Some(key) {
@@ -475,19 +475,16 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, x: f32, y: f32) {
             }
             i.hovered = None;
         }
-        if let Some(scale) = i
-            .hover
-            .get(&key)
-            .map(Tween::value)
-            .filter(|v| (v - 1.0).abs() > 1e-4)
-        {
+        let output = i.output_model.take().filter(|&(sx, sy, _)| sx == x && sy == y);
+        let hover = i.hover.get(&key).filter(|_| s.hover).map_or(1.0, Tween::value);
+        let scale = hover * output.map_or(1.0, |(_, _, scale)| scale);
+        if (scale - 1.0).abs() > 1e-4 {
             i.cur = Some(Pending {
                 start,
                 centre,
                 scale,
                 angle: 0.0,
                 text_only: false,
-                armed: true,
             });
         }
     });
@@ -507,7 +504,7 @@ pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
     };
     transform_range(batch, p.start, p.centre, p.scale, p.angle, false);
     ITEMS.with_borrow_mut(|i| {
-        i.pending.push(Pending {
+        i.pending = Some(Pending {
             start: end,
             text_only: true,
             ..p
@@ -517,20 +514,20 @@ pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
 
 pub fn slot_begin(
     game: &Game<'_>,
-    batch: &HudBatch,
+    _batch: &HudBatch,
     slot: usize,
     stack: &Option<ItemStack>,
     x: f32,
     y: f32,
 ) {
     log_slot(slot, x, y);
+    ITEMS.with_borrow_mut(|i| i.output_model = None);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
     if !animated || !s.enable || !s.output || !is_output_slot(slot) {
         return;
     }
     let Some(stack) = stack else { return };
-    let start = batch.vertices.len();
     ITEMS.with_borrow_mut(|i| {
         let entry = i.outputs.entry(slot);
         use std::collections::hash_map::Entry;
@@ -556,16 +553,7 @@ pub fn slot_begin(
             }
         };
         let scale = tw.value();
-        if (scale - 1.0).abs() > 1e-4 {
-            i.pending.push(Pending {
-                start,
-                centre: (x + 8.0, y + 8.0),
-                scale,
-                angle: 0.0,
-                text_only: false,
-                armed: false,
-            });
-        }
+        i.output_model = Some((x, y, scale));
     });
 }
 

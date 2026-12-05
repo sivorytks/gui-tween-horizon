@@ -9,10 +9,10 @@ Source: upstream README at the pinned commit. Horizon maps every container (ches
 | Window | Close slide + fade (Escape / inventory key), quick open/close | functionally verified in game (creative inventory only) |
 | Window | Per-screen exclusion list, debug window | not started |
 | Window | JEI/REI/EMI panel animation | out of scope on Horizon |
-| Items | Tooltip fade-in | implemented (hook fires; fade not visually confirmed) |
-| Items | Hover scale | implemented, one static frame observed; item count text is not scaled; 3D-model scissor not adjusted |
-| Items | Click pulse, output-slot bounce, drag rotation + spring | implemented; crafting-result bounce and carried scale functionally verified in game (screenshots); furnace-family and station outputs (302, 650) mapped from game slot ids but not exercised with real results; same-item shake, quick-craft not started |
-| Input | Cursor, click targets, drag-and-drop during animation | functionally verified (hit-testing uses untransformed layout; during the first ticks the drawn window is offset by up to 50 px from where clicks land, same as no animation at rest) |
+| Items | Tooltip fade-in | functionally verified on a chest stack in Horizon; Java curve comparison pending |
+| Items | Hover scale | observed in Horizon before and after settling; count glyphs and 3D scissors follow the transform |
+| Items | Click pulse, output-slot bounce, drag rotation + spring | crafting-result bounce visually compared with Java; final candidate captures include click and carried motion in Horizon; furnace-family and station results pending; same-item shake and quick-craft not started |
+| Input | Cursor, click targets, drag-and-drop during animation | functionally verified; the cursor is adjusted for the window offset, and the final candidate moved both a crafting result and a carried stack successfully |
 | Hotbar | All hotbar effects | not started (left to Smooth Scrolling's hotbar; no double animation because this mod does not touch the HUD) |
 | Chat | Open/close, new message slide-in | not started |
 | Boss bar | Appear, disappear, hurt shake | not started |

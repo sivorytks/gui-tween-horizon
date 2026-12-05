@@ -3,8 +3,16 @@ param([Parameter(Mandatory)][string]$Candidate, [string]$Name = 'run1', [switch]
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
 $home_ = Join-Path $project 'target\launcher-home'
-$version = (Get-Content "$home_\instances.json" -Raw | ConvertFrom-Json).instances.horizon.version
-if ($Vanilla) { $version = 'nightly-2026-11-18-0b14f8a' } elseif ($version -notmatch '^native-0b14f8a-[a-f0-9]+$') { throw "Unexpected native version: $version" }
+if ($Candidate -notmatch '^[a-z0-9-]+$' -or $Name -notmatch '^[a-z0-9-]+$') { throw 'Use simple lowercase candidate and run names.' }
+if ($Vanilla) {
+    $version = 'nightly-2026-11-18-0b14f8a'
+} else {
+    $log = Join-Path $project "target\builds\$Candidate\launcher.log"
+    $built = Select-String -LiteralPath $log -Pattern '^(native-0b14f8a-[a-f0-9]+) built and selected for its instance\.$' |
+        Select-Object -Last 1
+    if (!$built) { throw "No installed version recorded for $Candidate in $log." }
+    $version = $built.Matches[0].Groups[1].Value
+}
 $base = Join-Path $project "target\runs\$Candidate-$Name"
 $run = Join-Path $base 'standalone'; $visual = Join-Path $base 'visual'
 if (Test-Path $base) { throw "Run already exists: $base" }
