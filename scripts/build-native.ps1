@@ -17,7 +17,7 @@ if (!$Resume) {
     New-Item -ItemType Directory -Path $package -Force | Out-Null
     Copy-Item -LiteralPath "$project\src" -Destination "$package\src" -Recurse
     Copy-Item -LiteralPath "$project\Cargo.native.toml" -Destination "$package\Cargo.toml"
-    foreach ($n in 'horizon-mod.toml', 'LICENSE', 'NOTICE.md') {
+    foreach ($n in 'horizon-mod.toml', 'icon.png', 'LICENSE', 'NOTICE.md') {
         if (Test-Path "$project\$n") { Copy-Item -LiteralPath "$project\$n" -Destination $package }
     }
     foreach ($e in $Extra) { Copy-Item -LiteralPath $e -Destination (Join-Path (Join-Path $stage 'packages') (Split-Path $e -Leaf)) -Recurse }

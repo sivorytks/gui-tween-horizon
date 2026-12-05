@@ -1,11 +1,13 @@
 id = "gui_tween"
 name = "GUI Tween"
 version = "0.1.0-beta.1"
+description = "Unofficial Horizon port of GUI Tween (originally by remarxk). Smooth, configurable animations for container windows, items, hotbar, HUD, chat, and boss bars. Not affiliated with or endorsed by remarxk or the Horizon team."
+authors = ["GUI Tween Horizon Port Contributors"]
 api = "0.2"
 side = "client"
 capabilities = ["registries"]
 license = "MIT"
-credits = "Original GUI Tween mod by remarxk (GUITween), MIT"
+credits = "Original GUI Tween mod for Minecraft Java Edition by remarxk (https://github.com/remarxk/GUI-Tween), MIT License"
 
 [native]
 game = "26.3"
@@ -53,6 +55,16 @@ bindings = [
     { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
     { name = "mod_id", ty = "&str", value = "mod_id" },
     { name = "key", ty = "&str", value = "key" },
+]
+
+[[native.mixin]]
+id = "mod_icon"
+target = "horizon_client::game::native_hooks::Game<'_>::list_native_mods"
+kind = "RETURN"
+helper = "src/mixins/mod_icon.rs"
+bindings = [
+    { name = "original", ty = "()", value = "$value" },
+    { name = "game", ty = "&mut Game<'_>", value = "&mut *self" },
 ]
 
 [[native.mixin]]

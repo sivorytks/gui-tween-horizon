@@ -385,6 +385,15 @@ pub fn settings_changed(game: &mut Game<'_>, owner: &str, key: &str) {
     load(game);
 }
 
+/// Attaches the packaged `icon.png` bytes to `gui_tween`'s entry in Horizon's Mods screen.
+pub fn attach_icon(game: &mut Game<'_>) {
+    if let Some(info) = game.settings.mods.info.get_mut(MOD_ID)
+        && info.icon.is_none()
+    {
+        info.icon = Some(std::sync::Arc::from(gui_tween_core::ICON_PNG));
+    }
+}
+
 fn now(h: &mut Host) -> f64 {
     h.epoch
         .get_or_insert_with(Instant::now)

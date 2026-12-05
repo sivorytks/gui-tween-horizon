@@ -8,6 +8,9 @@ mod core_logic;
 
 pub use core_logic::{drag, ease, hotbar, settings, slots, tween, window};
 
+/// Packaged 256x256 PNG mod icon, attached to Horizon's Mods screen entry (`list_native_mods`).
+pub const ICON_PNG: &[u8] = include_bytes!("../icon.png");
+
 #[derive(Default)]
 struct GuiTween;
 

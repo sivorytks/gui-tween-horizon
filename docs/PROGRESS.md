@@ -152,3 +152,21 @@ Transitioned from `cc2330254c5cbc4854bc24929c5f1623cbaa3f73` (`alpha5-g`) to **`
   - Profiled benchmark (`bench-beta1-final-20261205-165611.jsonl`): `beta1-final` render thread `4.712 ms/frame` (vs `alpha5-g` `4.948 ms/frame`, disabled `4.604 ms/frame`; whole-process CPU `76.16 ms/frame` avg vs `alpha5-g` `80.51 ms/frame`).
   - Quality gates: `rustfmt --check` clean, `39/39` Rust unit tests pass, `clippy --all-targets -- -D warnings` clean, `31×201` easing parity `< 1e-6` (`5772` bit-exact).
   - Tag `v0.1.0-alpha.5` remains untouched at `579ed30`; awaiting user approval before tagging/publishing `0.1.0-beta.1`.
+
+## 2026-12-05 — Closed Beta Packaging (`0.1.0-beta.1` / `beta1-dist2`), Icon & License Audit
+
+Prepared `0.1.0-beta.1` for closed user testing (keeping `target/builds/beta1-final/` untouched):
+
+- **Mod icon (`icon.png`)**:
+  - Copied the Horizon-purple 256×256 lossless PNG (`6 023` bytes, SHA-256 `0B65F6CC549DF6848D8BC6BE409091C653EB8C3F35FB3EA0BA9E80829C1A2964`) bit-exact into repository root `icon.png` and updated `scripts/build-native.ps1` to bundle `icon.png` in `.hmod` packages.
+  - Verified Horizon format requirements (`horizon-mod-package/src/icon.rs`: square PNG `<= 512×512`, `<= 256 KiB`; root file `icon.png`, no manifest field).
+  - Horizon Launcher validates and stages `icon.png` into `horizon-native-mods/gui_tween/icon.png`, while Horizon `0b14f8a` client's `list_native_mods` leaves `ModInfo::icon = None` for native mods. Added a minimal `RETURN` mixin (`src/mixins/mod_icon.rs`, `attach_icon` in `src/host_native.rs`) embedding `icon.png` so the icon renders in both the Mods list and the mod details card without modifying Horizon itself.
+- **License & attribution audit**:
+  - Confirmed upstream `remarxk/GUI-Tween` is MIT-licensed (`Copyright (c) 2024 GUITween`) across the entire repository, including `common/src/main/resources/assets/guitween/icon.png` with no separate graphic restrictions; MIT permits derivative recoloring and redistribution with attribution and original license preserved.
+  - Preserved original `LICENSE` unchanged, updated `NOTICE.md`, `horizon-mod.toml`, `Cargo.native.toml`, and added `README.md` clearly marking the project as an **Unofficial Horizon port of GUI Tween**, separating upstream authorship (`remarxk`) from Rust port authorship (`GUI Tween Horizon Port Contributors`), and disclaiming affiliation/endorsement by `remarxk` or the Horizon team.
+- **Closed beta tester guide**: added English tester instructions, exact Horizon version pin, known limitations, and bug-reporting checklist in `docs/CLOSED_BETA_TESTING.md`.
+- **Distribution candidate `beta1-dist2`** (`native-0b14f8a-7b22b6193853`):
+  - Package: `target/builds/beta1-dist2/beta1-dist2.hmod` (`64 196` bytes)
+  - SHA-256: `BDE0974FF3D3A4FDFCEB104D163E99AC5A5281F23DFED3D1E00924DEE51655BA`
+  - Verified in a clean isolated profile (`target/runs/beta1-dist2-clean`): purple 256×256 icon and full metadata card confirmed visually in `Options -> Mods`, `Config` opens cleanly, inventory animations work, zero mod errors in `latest.log`.
+  - Tagged locally as `v0.1.0-beta.1` (tag `v0.1.0-alpha.5` untouched at `579ed30`; not pushed/published).
