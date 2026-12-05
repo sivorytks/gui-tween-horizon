@@ -1,42 +1,56 @@
 param([Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]+$')][string]$Candidate,
-    [ValidateRange(1, 100)][int]$Rounds = 2, [ValidateRange(1, 1000)][int]$Cycles = 12)
+    [ValidateRange(1, 100)][int]$Rounds = 2, [ValidateRange(1, 1000)][int]$Cycles = 12,
+    [ValidatePattern('^[a-z0-9-]+$')][string]$Baseline = 'vanilla',
+    [switch]$IncludeDisabled, [switch]$Profile)
 # CPU time per rendered frame with the inventory opened/closed repeatedly: mod build vs vanilla Horizon (no native mods).
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
-function Measure-Run([string]$name, [bool]$vanilla) {
-    $base = Join-Path $project "target\runs\$Candidate-$name"
+function Measure-Run([string]$name, [string]$variant, [string]$build, [bool]$vanilla, [bool]$disabled) {
+    $base = Join-Path $project "target\runs\$build-$name"
     $exe = "$base\standalone\horizon-client.exe"
     $cycle = 'key e tap; sleep 0.8; key e tap; sleep 0.8'
     $ctl = "$base\standalone\horizon-ctl.exe"; $sock = ($base + '\visual\control.json').Replace('\', '/')
     try {
-        & "$PSScriptRoot\run-ctl.ps1" -Candidate $Candidate -Name $name -Fresh -Vanilla:$vanilla -Commands 'sleep 5'
+        & "$PSScriptRoot\run-ctl.ps1" -Candidate $build -Name $name -Fresh -Vanilla:$vanilla -DisableTween:$disabled -Commands 'sleep 5'
         $proc = Get-Process horizon-client | Where-Object Path -eq $exe | Select-Object -First 1
         $f0 = (& $ctl --socket $sock status | ConvertFrom-Json).frames
         $c0 = $proc.TotalProcessorTime.TotalSeconds
         $cmds = (1..$Cycles | ForEach-Object { $cycle }) -join ';'
-        & "$PSScriptRoot\run-ctl.ps1" -Candidate $Candidate -Name $name -Commands $cmds
+        & "$PSScriptRoot\run-ctl.ps1" -Candidate $build -Name $name -Commands $cmds
         $proc.Refresh()
         $f1 = (& $ctl --socket $sock status | ConvertFrom-Json).frames
         $cpu = $proc.TotalProcessorTime.TotalSeconds - $c0
         $frames = $f1 - $f0
         if ($frames -le 0 -or $cpu -le 0) { throw "Invalid benchmark counters for $name." }
+        if ($Profile -and $r -eq 1) {
+            $profileCommands = 'profile client start --hz 101 --over 0.01 --threads all; ' +
+                ((1..5 | ForEach-Object { $cycle }) -join '; ') + '; profile client stop'
+            & "$PSScriptRoot\run-ctl.ps1" -Candidate $build -Name $name -Commands $profileCommands
+            $capture = Get-ChildItem -LiteralPath "$base/visual/reports" -Filter '*.hzperf' -File | Select-Object -First 1
+            if (!$capture) { throw "No client capture written for $name." }
+            Copy-Item -LiteralPath $capture.FullName -Destination "$project/target/profile-$build-$name.hzperf"
+        }
     } finally {
         Get-Process horizon-client -ErrorAction SilentlyContinue |
             Where-Object Path -eq $exe | Stop-Process -Force
     }
     $runs = (Resolve-Path -LiteralPath (Join-Path $project 'target\runs')).Path
     $resolved = (Resolve-Path -LiteralPath $base).Path
-    if ($resolved -eq (Join-Path $runs "$Candidate-$name")) {
+    if ($resolved -eq (Join-Path $runs "$build-$name")) {
         Remove-Item -LiteralPath $resolved -Recurse -Force
     }
-    [pscustomobject]@{ Run = $name; Variant = $(if ($vanilla) { 'vanilla' } else { 'gui_tween' }); Frames = $frames; CpuSec = [math]::Round($cpu, 2); CpuMsPerFrame = [math]::Round(1000 * $cpu / $frames, 3) }
+    [pscustomobject]@{ Run = $name; Variant = $variant; Build = $build; Frames = $frames; CpuSec = [math]::Round($cpu, 2); CpuMsPerFrame = [math]::Round(1000 * $cpu / $frames, 3) }
 }
 $stamp = Get-Date -Format yyyyMMdd-HHmmss
 $report = Join-Path $project "target\bench-$Candidate-$stamp.jsonl"
 $rows = foreach ($r in 1..$Rounds) {
-    foreach ($vanilla in @([bool]($r % 2 -eq 0), [bool]($r % 2 -ne 0))) {
-        $variant = if ($vanilla) { 'van' } else { 'mod' }
-        $row = Measure-Run "b$stamp-$r-$variant" $vanilla
+    $variants = @('mod', 'base')
+    if ($IncludeDisabled) { $variants += 'off' }
+    if ($r % 2 -eq 0) { [array]::Reverse($variants) }
+    foreach ($variant in $variants) {
+        $vanilla = $variant -eq 'base' -and $Baseline -eq 'vanilla'
+        $build = if ($variant -eq 'base' -and !$vanilla) { $Baseline } else { $Candidate }
+        $row = Measure-Run "b$stamp-$r-$variant" $variant $build $vanilla ($variant -eq 'off')
         $row | ConvertTo-Json -Compress | Add-Content -LiteralPath $report
         $row
     }

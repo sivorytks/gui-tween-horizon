@@ -1,4 +1,5 @@
-param([Parameter(Mandatory)][string]$Candidate, [string]$Name = 'run1', [switch]$Vanilla)
+param([Parameter(Mandatory)][string]$Candidate, [string]$Name = 'run1', [switch]$Vanilla,
+    [switch]$StaticSelector, [switch]$Rewind, [switch]$DisableTween)
 # Starts a hidden standalone Horizon client with the built candidate and a control socket.
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
@@ -20,6 +21,17 @@ Copy-Item -LiteralPath "$home_\versions\$version" -Destination $run -Recurse
 New-Item -ItemType Directory -Path $visual | Out-Null
 $fixture = Join-Path $PSScriptRoot 'fixture'
 Copy-Item -LiteralPath "$fixture\options.txt", "$fixture\horizon-graphics.txt" -Destination $visual
+if ($StaticSelector) {
+    New-Item -ItemType Directory -Path "$visual/config" -Force | Out-Null
+    '{"Format":2.7,"Hotbar":{"Static Selector":true}}' |
+        Set-Content -LiteralPath "$visual/config/smoothscroll.json" -Encoding utf8NoBOM
+}
+if ($Rewind -or $DisableTween) {
+    $settings = "$visual/horizon-mods/.horizon-mod-data/gui_tween"
+    New-Item -ItemType Directory -Path $settings -Force | Out-Null
+    if ($Rewind) { [IO.File]::WriteAllText("$settings/hud_zoom_rewind", 'true') }
+    if ($DisableTween) { [IO.File]::WriteAllText("$settings/enable", 'false') }
+}
 $resources = Join-Path $home_ 'versions\nightly-2026-11-18-0b14f8a\.local\horizon-client\26.3'
 $arguments = @('--resources', ('"' + $resources + '"'), '--game-dir', ('"' + $visual + '"'),
     '--home', ('"' + $visual + '"'), '--control', '--control-socket', ('"' + $visual + '/control.json"'),

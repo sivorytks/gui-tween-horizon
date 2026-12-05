@@ -5,7 +5,9 @@ package guitween.reference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.world.item.ItemStack;
@@ -17,6 +19,7 @@ import net.neoforged.neoforge.common.NeoForge;
 @Mod("tween_reference_capture")
 public final class ReferenceCapture {
     private static final Path OUTPUT = Path.of("frames");
+    private static final String SCENARIO = System.getProperty("guitween.reference", "items");
     private long started;
     private int phase;
     private int frame;
@@ -29,6 +32,10 @@ public final class ReferenceCapture {
 
     private void afterFrame(RenderFrameEvent.Post event) {
         Minecraft game = Minecraft.getInstance();
+        if (!SCENARIO.equals("items")) {
+            runSequence(game, System.nanoTime());
+            return;
+        }
         if (game.player == null || phase == 7) return;
         long now = System.nanoTime();
         if (phase == 0) {
@@ -90,6 +97,71 @@ public final class ReferenceCapture {
             phase = 7;
             game.stop();
         }
+    }
+
+    private record Step(String name, long duration, java.util.function.Consumer<Minecraft> action) {}
+
+    private static Step command(String name, long duration, String command) {
+        return new Step(name, duration, game -> game.player.connection.sendCommand(command));
+    }
+
+    private final Step[] hud = {
+        new Step("", 1500, game -> {
+            for (String line : new String[] {"gamemode survival",
+                "item replace entity @s hotbar.0 with minecraft:iron_sword",
+                "item replace entity @s hotbar.1 with minecraft:oak_planks 16",
+                "item replace entity @s hotbar.2 with minecraft:bow",
+                "item replace entity @s hotbar.3 with minecraft:arrow 8",
+                "xp set @s 3 levels", "item replace entity @s armor.chest with minecraft:air"}) {
+                game.player.connection.sendCommand(line);
+            }
+            game.player.getInventory().setSelectedSlot(0);
+        }),
+        new Step("select", 160, game -> game.player.getInventory().setSelectedSlot(1)),
+        new Step("rewind", 650, game -> game.player.getInventory().setSelectedSlot(0)),
+        new Step("attack", 500, game -> KeyMapping.click(game.options.keyAttack.getKey())),
+        new Step("", 600, game -> game.player.getInventory().setSelectedSlot(2)),
+        new Step("use", 550, game -> {
+            game.options.keyUse.setDown(true);
+            KeyMapping.click(game.options.keyUse.getKey());
+        }),
+        new Step("release", 550, game -> game.options.keyUse.setDown(false)),
+        command("xp", 550, "xp set @s 19 levels"),
+        command("armor-up", 550, "item replace entity @s armor.chest with minecraft:diamond_chestplate"),
+        command("armor-down", 550, "item replace entity @s armor.chest with minecraft:air"),
+        new Step("", 600, game -> game.player.getInventory().setSelectedSlot(0)),
+        command("lack", 600, "item replace entity @s hotbar.0 with minecraft:air"),
+    };
+
+    private final Step[] overlays = {
+        new Step("", 1000, game -> {}),
+        new Step("chat-open", 600, game -> game.setScreenAndShow(new ChatScreen("", false))),
+        new Step("chat-close", 650, game -> game.gui.screen().onClose()),
+        command("chat-message", 700, "tellraw @s {\"text\":\"GUI Tween reference message\"}"),
+        new Step("boss-open", 800, game -> {
+            game.player.connection.sendCommand("bossbar add guitween:reference Reference");
+            game.player.connection.sendCommand("bossbar set guitween:reference players @s");
+        }),
+        command("boss-hurt", 800, "bossbar set guitween:reference value 20"),
+        command("boss-close", 800, "bossbar remove guitween:reference"),
+    };
+
+    private void runSequence(Minecraft game, long now) {
+        if (game.player == null) return;
+        Step[] steps = SCENARIO.equals("hud") ? hud : overlays;
+        if (started == 0) {
+            started = now;
+            steps[0].action().accept(game);
+            return;
+        }
+        if (phase >= steps.length) return;
+        Step step = steps[phase];
+        long elapsed = (now - started) / 1_000_000L;
+        if (!step.name().isEmpty()) capture(game, step.name(), elapsed);
+        if (elapsed < step.duration()) return;
+        begin(now);
+        if (phase < steps.length) steps[phase].action().accept(game);
+        else game.stop();
     }
 
     private void begin(long now) {

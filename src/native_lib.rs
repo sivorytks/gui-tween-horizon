@@ -34,6 +34,7 @@ impl mod_api::Hooks for GuiTween {
             mod_api::SettingSpec::toggle("output", "Items / Output slot bounce", d.output),
             mod_api::SettingSpec::range("output_duration", "Items / Output bounce duration (ticks)", 0.0, 40.0, 1.0, d.output_duration as f64),
             mod_api::SettingSpec::toggle("hud_zoom", "Hotbar / Selected item zoom", d.hud_zoom),
+            mod_api::SettingSpec::toggle("hud_zoom_rewind", "Hotbar / Reverse interrupted zoom", d.hud_zoom_rewind),
             mod_api::SettingSpec::toggle("hud_name", "Hotbar / Selected item name", d.hud_name),
             mod_api::SettingSpec::toggle("hud_attack", "Hotbar / Attack rotation", d.hud_attack),
             mod_api::SettingSpec::toggle("hud_use", "Hotbar / Item use pulse", d.hud_use),

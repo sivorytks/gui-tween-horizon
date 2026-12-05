@@ -8,11 +8,47 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 pub struct Hotbar {
     selected: Option<usize>,
     has_item: bool,
-    selection_started: Option<f32>,
+    zooms: [Option<Zoom>; 9],
     name_started: Option<f32>,
     lack_started: Option<f32>,
     attack: Option<(usize, f32)>,
     using: Option<Use>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Zoom {
+    tick: f32,
+    shrinking: bool,
+    rewind: bool,
+}
+
+impl Zoom {
+    fn advance(&mut self, dt: f32) -> bool {
+        self.tick += if self.rewind { -dt } else { dt };
+        if self.shrinking {
+            if self.rewind && self.tick <= 0.0 {
+                self.tick = 0.0;
+                self.rewind = false;
+            }
+            self.tick < 2.0
+        } else if self.rewind {
+            self.tick > 0.0
+        } else {
+            if self.tick >= 8.0 {
+                self.tick -= 8.0;
+                self.shrinking = true;
+            }
+            true
+        }
+    }
+
+    fn scale(self) -> f32 {
+        if self.shrinking {
+            tween_timed(1.4, 1.0, self.tick, 2.0, Ease::OutQuart)
+        } else {
+            tween_timed(1.0, 1.4, self.tick, 8.0, Ease::OutQuint)
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -24,9 +60,18 @@ struct Use {
 }
 
 impl Hotbar {
-    pub fn select(&mut self, slot: usize, has_item: bool, now: f32) {
+    pub fn select(&mut self, slot: usize, has_item: bool, now: f32, rewind: bool) {
         if self.selected != Some(slot) {
-            self.selection_started = Some(now);
+            if !rewind {
+                self.zooms.fill(None);
+            } else if let Some(old) = self.selected
+                && let Some(zoom) = &mut self.zooms[old]
+                && !zoom.shrinking
+            {
+                zoom.rewind = true;
+            }
+            let zoom = self.zooms[slot].get_or_insert_with(Zoom::default);
+            zoom.rewind = zoom.shrinking;
             self.name_started = self.selected.map(|_| now);
             self.lack_started = None;
         } else if self.has_item && !has_item {
@@ -36,18 +81,18 @@ impl Hotbar {
         self.has_item = has_item;
     }
 
-    pub fn zoom(&self, slot: usize, now: f32) -> f32 {
-        if self.selected != Some(slot) {
-            return 1.0;
+    pub fn advance_zoom(&mut self, dt: f32) {
+        for zoom in &mut self.zooms {
+            if let Some(active) = zoom
+                && !active.advance(dt)
+            {
+                *zoom = None;
+            }
         }
-        let Some(elapsed) = self.selection_started.map(|t| now - t) else {
-            return 1.0;
-        };
-        if elapsed < 8.0 {
-            tween_timed(1.0, 1.4, elapsed, 8.0, Ease::OutQuint)
-        } else {
-            tween_timed(1.4, 1.0, elapsed - 8.0, 2.0, Ease::OutQuart)
-        }
+    }
+
+    pub fn zoom(&self, slot: usize) -> f32 {
+        self.zooms.get(slot).copied().flatten().map_or(1.0, Zoom::scale)
     }
 
     pub fn name(&self, now: f32) -> (f32, f32) {
@@ -174,11 +219,12 @@ mod tests {
     #[test]
     fn changing_slots_restarts_zoom_and_name_without_shaking() {
         let mut hud = Hotbar::default();
-        hud.select(0, true, 0.0);
+        hud.select(0, true, 0.0, false);
         assert_eq!(hud.name(0.0), (0.0, 1.0));
-        assert_eq!(hud.zoom(0, 8.0), 1.4);
-        hud.select(1, false, 9.0);
-        assert_eq!(hud.zoom(0, 9.0), 1.0);
+        hud.advance_zoom(8.0);
+        assert_eq!(hud.zoom(0), 1.4);
+        hud.select(1, false, 9.0, false);
+        assert_eq!(hud.zoom(0), 1.0);
         assert_eq!(hud.name(9.0), (5.0, 0.0));
         assert_eq!(hud.lack(10.0), [0.0; 2]);
     }
@@ -186,11 +232,31 @@ mod tests {
     #[test]
     fn losing_the_last_item_shakes_once() {
         let mut hud = Hotbar::default();
-        hud.select(0, true, 0.0);
-        hud.select(0, false, 1.0);
+        hud.select(0, true, 0.0, false);
+        hud.select(0, false, 1.0, false);
         assert_ne!(hud.lack(2.0), [0.0; 2]);
-        hud.select(0, false, 9.0);
+        hud.select(0, false, 9.0, false);
         assert_eq!(hud.lack(9.0), [0.0; 2]);
+    }
+
+    #[test]
+    fn rapid_reselection_reverses_the_current_stage_without_a_jump() {
+        let mut hud = Hotbar::default();
+        hud.select(0, true, 0.0, true);
+        hud.advance_zoom(4.0);
+        let scale = hud.zoom(0);
+        hud.select(1, true, 4.0, true);
+        assert_eq!(hud.zoom(0), scale);
+        hud.advance_zoom(1.0);
+        let rewound = hud.zoom(0);
+        assert!(rewound < scale);
+        hud.select(0, true, 5.0, true);
+        assert_eq!(hud.zoom(0), rewound);
+        hud.advance_zoom(6.0);
+        hud.select(1, true, 11.0, true);
+        hud.select(0, true, 11.0, true);
+        hud.advance_zoom(1.0);
+        assert_eq!(hud.zoom(0), 1.4);
     }
 
     #[test]

@@ -49,4 +49,6 @@
 - `alpha3-b` built and ran as `native-0b14f8a-597e73c4551f`. Captured number-key selection, sword attack, bow draw/hold/release, XP change, equipping and removing a diamond chestplate, and dropping the last selected item. Evidence in `target/runs/alpha3-b-hud/visual`. 25 core tests pass.
 - `alpha3-smooth` built using the existing Smooth Scrolling rc.3 package as `native-0b14f8a-b9fa9b75e4a5`. Verified wheel wrap in both directions and number selection in Horizon. Evidence in `target/runs/alpha3-smooth-wheel/visual`.
 - Java item capture runs from `scripts/parity/run-reference-items.ps1` against GUI Tween 3.4.2 in an isolated game directory. Existing profiles, packages and SDK are reused as inputs.
-- Pending before alpha.3 release: Java capture of the HUD effects, static-selector compatibility and the opt-in zoom rewind transition. See `FEATURE_COVERAGE.md` and `VISUAL_COMPARISON.md`.
+- `alpha3-final` built as `native-0b14f8a-bd6e1955d0a7`. Added the opt-in zoom rewind with independent slot state, preserving the Java default (off).
+- Compared the HUD frame sequences with Java GUI Tween 3.4.2 (including opt-in zoom rewind). Tested the Smooth Scrolling static selector in `alpha3-rewind`, using settings only in its isolated test game directory. Captures and limits in `VISUAL_COMPARISON.md`.
+- Removed repeated environment lookups per inventory slot and skipped item-fade bookkeeping outside the window transition. A/B benchmarking and client sampling in progress.

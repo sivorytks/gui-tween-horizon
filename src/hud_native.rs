@@ -124,8 +124,10 @@ pub fn begin(game: &Game<'_>, layer: &str, batch: &HudBatch, canceled: bool) {
                     }
                     _ => {}
                 }
-                hud.hotbar
-                    .select(selected, stack_at(game, selected).is_some(), now);
+                hud.hotbar.advance_zoom(elapsed);
+                hud.hotbar.select(
+                    selected, stack_at(game, selected).is_some(), now, s.hud_zoom_rewind,
+                );
                 let using_slot = game.using.and_then(|(slot, _)| {
                     let slot = if slot == usize::MAX || slot == 40 {
                         9
@@ -179,7 +181,7 @@ pub fn item(game: &Game<'_>, stack: &ItemStack) -> Option<(f32, f32, f32)> {
         let slot =
             (0..10).find(|&slot| stack_at(game, slot).is_some_and(|s| std::ptr::eq(stack, s)))?;
         let zoom = if s.hud_zoom {
-            hud.hotbar.zoom(slot, gui_tween_host::hud_ticks())
+            hud.hotbar.zoom(slot)
         } else {
             1.0
         };

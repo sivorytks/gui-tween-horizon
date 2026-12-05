@@ -1,4 +1,5 @@
-param([string]$Name = 'java-items', [string]$PrismRoot = (Join-Path $env:APPDATA 'PrismLauncher'))
+param([string]$Name = 'java-items', [ValidateSet('items','hud','overlays')][string]$Scenario = 'items',
+    [string]$PrismRoot = (Join-Path $env:APPDATA 'PrismLauncher'))
 # Runs the cached Java reference and captures its framebuffer without taking desktop input.
 $ErrorActionPreference = 'Stop'
 if ($Name -notmatch '^[a-z0-9-]+$') { throw 'Use a simple lowercase run name.' }
@@ -26,6 +27,11 @@ if (Test-Path -LiteralPath $isolated) { throw "Run already exists: $isolated" }
 New-Item -ItemType Directory -Path "$isolated/mods","$isolated/config","$isolated/saves","$isolated/helper/META-INF" | Out-Null
 Copy-Item -LiteralPath "$project/target/java-ref/mods/guitween-3.4.2-26.3+neoforge.jar" -Destination "$isolated/mods"
 Copy-Item -LiteralPath "$project/target/java-ref/guitween-client.default.toml" -Destination "$isolated/config/guitween-client.toml"
+if ($Scenario -eq 'hud') {
+    $cfg = "$isolated/config/guitween-client.toml"
+    (Get-Content -LiteralPath $cfg) -replace 'enableHoldZoomTransition = false','enableHoldZoomTransition = true' |
+        Set-Content -LiteralPath $cfg -Encoding utf8NoBOM
+}
 Copy-Item -LiteralPath "$reference/saves/New World" -Destination "$isolated/saves/New World" -Recurse
 (Get-Content -LiteralPath "$reference/options.txt") -replace '^pauseOnLostFocus:.*$','pauseOnLostFocus:false' -replace '^renderDistance:.*$','renderDistance:3' -replace '^inactivityFpsLimit:.*$','inactivityFpsLimit:"minimized"' |
     Set-Content -LiteralPath "$isolated/options.txt"
@@ -43,7 +49,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Reference fixture compile failed.' }
 & "$jdk/jar.exe" --create --file "$isolated/mods/tween-reference-capture.jar" -C "$isolated/helper" .
 if ($LASTEXITCODE -ne 0) { throw 'Reference fixture packaging failed.' }
 $arguments = @(
-    '-Xmx3G', '-XX:ActiveProcessorCount=4', '-XX:ErrorFile=./jvm-error-%p.log',
+    '-Xmx3G', '-XX:ActiveProcessorCount=4', '-XX:ErrorFile=./jvm-error-%p.log', "-Dguitween.reference=$Scenario",
     '-Dorg.lwjgl.system.allocator=system', "-DlibraryDirectory=$PrismRoot/libraries",
     "-Dforgewrapper.librariesDir=$PrismRoot/libraries", "-Dforgewrapper.minecraft=$original", "-Dforgewrapper.installer=$installer",
     '-Djava.net.preferIPv6Addresses=system', '--add-opens', 'java.base/java.lang.invoke=ALL-UNNAMED',
@@ -61,7 +67,12 @@ $game = Start-Process -FilePath "$jdk/javaw.exe" -ArgumentList ('"@' + $argfile 
     -RedirectStandardOutput "$isolated/client.stdout" -RedirectStandardError "$isolated/client.stderr" -PassThru
 try {
     if (!$game.WaitForExit(90000)) { throw "Java reference did not finish in 90 s; see $isolated." }
-    foreach ($phase in 'baseline','hover','pickup','drag','placed') {
+    $expected = switch ($Scenario) {
+        'hud' { 'select','rewind','attack','use','release','xp','armor-up','armor-down','lack' }
+        'overlays' { 'chat-open','chat-close','chat-message','boss-open','boss-hurt','boss-close' }
+        default { 'baseline','hover','pickup','drag','placed' }
+    }
+    foreach ($phase in $expected) {
         if (!(Get-ChildItem -LiteralPath "$isolated/frames" -Filter "$phase-*.png" -File -ErrorAction SilentlyContinue)) {
             throw "Java reference did not capture $phase; see $isolated."
         }

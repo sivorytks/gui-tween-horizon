@@ -64,6 +64,7 @@ fn load(game: &Game<'_>) {
     num("click_duration", &mut s.click_duration);
     num("output_duration", &mut s.output_duration);
     flag("hud_zoom", &mut s.hud_zoom);
+    flag("hud_zoom_rewind", &mut s.hud_zoom_rewind);
     flag("hud_name", &mut s.hud_name);
     flag("hud_attack", &mut s.hud_attack);
     flag("hud_use", &mut s.hud_use);
@@ -118,33 +119,50 @@ fn animate_key(h: &mut Host, game: &Game<'_>) -> Option<u8> {
 }
 
 pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
-    HOST.with_borrow_mut(|h| {
+    let fade_items = HOST.with_borrow_mut(|h| {
         let _ = animate_key(h, game);
         h.frame = h.cache.map(|f| (f, batch.vertices.len()));
+        h.cache.is_some_and(|frame| frame.alpha != 1.0)
     });
-    ITEMS.with_borrow_mut(|i| i.item_ranges.clear());
+    ITEMS.with_borrow_mut(|i| {
+        i.capture_ranges = fade_items;
+        i.output_model = None;
+        i.item_ranges.clear();
+    });
 }
 
 pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
     flush_pending(batch);
     tooltip_end(batch);
+    ITEMS.with_borrow_mut(|i| i.capture_ranges = false);
     let Some((frame, start)) = HOST.with_borrow_mut(|h| h.frame.take()) else {
         return;
     };
     let (w, hgt) = (batch.width, batch.height);
     let viewport = [batch.width * batch.scale, batch.height * batch.scale];
-    for (range, blend) in &mut batch.blends {
-        if range.start as usize >= start {
+    if frame.dx != 0.0 || frame.dy != 0.0 {
+        let first = batch.blends.partition_point(|(range, _)| (range.start as usize) < start);
+        for (_, blend) in &mut batch.blends[first..] {
             if let Blend::Depth(scissor) | Blend::DepthGlint(scissor) = blend {
                 *scissor = map_scissor(*scissor, viewport, [0.0; 2], 1.0, [frame.dx * batch.scale, frame.dy * batch.scale]);
             }
         }
     }
-    let items = ITEMS.with_borrow_mut(|i| std::mem::take(&mut i.item_ranges));
-    let mut items = items.into_iter().peekable();
     let Some(vertices) = batch.vertices.get_mut(start..) else {
         return;
     };
+    ITEMS.with_borrow(|i| animate_window_vertices(vertices, frame, start, w, hgt, &i.item_ranges));
+}
+
+fn animate_window_vertices(
+    vertices: &mut [horizon_client::hud::HudVertex],
+    frame: Frame,
+    start: usize,
+    w: f32,
+    hgt: f32,
+    item_ranges: &[(usize, usize)],
+) {
+    let mut items = item_ranges.iter().copied().peekable();
     for (qi, quad) in vertices.chunks_mut(6).enumerate() {
         let first = start + qi * 6;
         let (mut min_x, mut min_y, mut max_x, mut max_y) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
@@ -275,6 +293,7 @@ struct Items {
     output_model: Option<(f32, f32, f32)>,
     /// Vertex ranges of item models drawn this frame: the window fade applies to items and text only (upstream `pushAlpha`).
     item_start: Option<usize>,
+    capture_ranges: bool,
     item_ranges: Vec<(usize, usize)>,
 }
 
@@ -341,13 +360,13 @@ fn map_scissor(
 }
 
 fn tooltip_end(batch: &mut HudBatch) {
-    let t = HOST.with_borrow_mut(now);
-    let s = settings::current();
     let Some((start, began)) =
         ITEMS.with_borrow_mut(|i| Some((i.tip_start.take()?, i.tip.as_ref()?.1)))
     else {
         return;
     };
+    let t = HOST.with_borrow_mut(now);
+    let s = settings::current();
     let tick = ((t - began) as f32 * TICKS_PER_SECOND).max(0.0);
     let p = if s.tooltip_duration <= 0.0 {
         1.0
@@ -396,15 +415,14 @@ fn transform_range(
     // A rotated, scaled 16x16 box fits in a square of side 16 * scale * (|sin| + |cos|).
     let grow = (scale * (sin.abs() + cos.abs())).max(scale);
     let viewport = [batch.width * px, batch.height * px];
-    for (range, blend) in batch.blends.iter_mut() {
-        if range.start as usize >= start {
+    let first = batch.blends.partition_point(|(range, _)| (range.start as usize) < start);
+    for (_, blend) in &mut batch.blends[first..] {
             match blend {
                 Blend::Depth(c) | Blend::DepthGlint(c) => {
                     *c = map_scissor(*c, viewport, [cx * px, cy * px], grow, [0.0; 2]);
                 }
                 _ => {}
             }
-        }
     }
 }
 
@@ -437,13 +455,16 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
         }
         return;
     }
-    ITEMS.with_borrow_mut(|i| i.item_start = Some(model_start));
+    ITEMS.with_borrow_mut(|i| {
+        if i.capture_ranges {
+            i.item_start = Some(model_start);
+        }
+    });
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
     if !animated || !s.enable {
         return;
     }
-    let t = HOST.with_borrow_mut(now);
     let (cx, cy) = game.cursor;
     let carried = game.carried.is_some() && (cx - 8.0 - x).abs() < 0.01 && (cy - 8.0 - y).abs() < 0.01;
     let start = batch.vertices.len();
@@ -455,6 +476,7 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
             let mut scale = if s.hover { s.click_scale } else { 1.0 };
             if s.click {
                 if let Some(began) = i.click_start {
+                    let t = HOST.with_borrow_mut(now);
                     let p = ((t - began) as f32 * TICKS_PER_SECOND) / s.click_duration.max(0.0001);
                     if p < 1.0 {
                         scale *= click_pulse(s.click_strength, p.max(0.0));
@@ -524,12 +546,13 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
 /// is repeated for them when the next draw begins.
 pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
     let end = batch.vertices.len();
-    ITEMS.with_borrow_mut(|i| {
+    let p = ITEMS.with_borrow_mut(|i| {
         if let Some(s) = i.item_start.take() {
             i.item_ranges.push((s, end));
         }
+        i.cur.take()
     });
-    let Some(p) = ITEMS.with_borrow_mut(|i| i.cur.take()) else {
+    let Some(p) = p else {
         return;
     };
     transform_range(batch, p.start, p.centre, p.scale, p.angle, false);
@@ -557,10 +580,13 @@ pub fn slot_begin(
     y: f32,
 ) {
     log_slot(slot, x, y);
+    if !is_output_slot(slot) {
+        return;
+    }
     ITEMS.with_borrow_mut(|i| i.output_model = None);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
-    if !animated || !s.enable || !s.output || !is_output_slot(slot) {
+    if !animated || !s.enable || !s.output {
         return;
     }
     let Some(stack) = stack else { return };
@@ -654,8 +680,9 @@ pub fn event_begin(game: &mut Game<'_>, event: &WindowEvent) {
 
 /// Development aid: `GUI_TWEEN_LOG_SLOTS=<file>` records every (slot, x, y) once, to map station output slots.
 fn log_slot(slot: usize, x: f32, y: f32) {
+    static PATH: std::sync::OnceLock<Option<std::ffi::OsString>> = std::sync::OnceLock::new();
     thread_local! { static SEEN: RefCell<std::collections::HashSet<(usize, i32, i32)>> = RefCell::new(Default::default()); }
-    let Ok(path) = std::env::var("GUI_TWEEN_LOG_SLOTS") else {
+    let Some(path) = PATH.get_or_init(|| std::env::var_os("GUI_TWEEN_LOG_SLOTS")) else {
         return;
     };
     if SEEN.with_borrow_mut(|s| s.insert((slot, x as i32, y as i32))) {

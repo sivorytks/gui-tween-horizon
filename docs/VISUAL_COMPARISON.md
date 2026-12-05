@@ -41,6 +41,21 @@ Horizon `alpha2-final`: `target/runs/alpha2-final-items/visual`. Java 3.4.2: `ta
 
 These are frame-sequence comparisons. Screenshot intervals varied and the cursor travel was not pixel-identical between clients. The captures resolve direction, amplitude at the sampled frames and the settled pose. They do not establish numerical curve or per-frame timing parity.
 
+## Alpha.3 HUD
+
+The Java fixture ran with `-Scenario hud` and captured `target/java-ref/alpha3-hud-java/frames`. Horizon captures are in `target/runs/alpha3-b-hud/visual` and `target/runs/alpha3-rewind-static/visual`. Compare at GUI scale 2 in Java and 1 in Horizon.
+
+| Effect | Frame comparison |
+| --- | --- |
+| Selected item and name | Both runs enlarge the newly selected item and settle it; the name rises and fades in as selection changes. The Java rewind trace shows the previous item returning toward rest during the next selection, as does the opt-in Horizon trace. |
+| Attack and item use | The sword rotates around its centre and settles. The bow grows while drawn and returns after release in both runs. |
+| Experience | The new number begins oversized and shrinks to the steady number in both runs. |
+| Armor | The new filled icons scale down after equipping. Removing the chestplate keeps the old icons briefly, shakes them and clears the row. |
+| Empty hand | Both runs shake the frame on losing the last item in the selected slot. Horizon's selector moves about 2 GUI px in the early captures. |
+| Smooth Scrolling static mode | In the combined Horizon run, the selected frame stays centred while the slots travel underneath it on wheel wrap in both directions. The GUI Tween item transforms follow their items. |
+
+This comparison covers the effect phases and steady poses. Game timing, capture intervals and renderer sampling differed, so the traces do not establish numerical frame-by-frame equality.
+
 ## Remaining visual comparisons
 
-The alpha.3 HUD captures verify behavior in Horizon. Comparison with the running Java HUD and the combined build's static selector setting remain open. Same-item shake and quick-craft are outside this candidate's implemented coverage.
+Same-item shake and quick-craft are outside this candidate's implemented coverage.
