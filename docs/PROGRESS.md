@@ -69,3 +69,25 @@
 - In-game evidence `target/runs/alpha5-b-motion/visual`: shift-click flight (mv*), twin shake (s*), place pulse (p*), number-key swap flight (w*), drag split pulse (q*: 16x17 -> 14x15 px). Java reference `target/java-ref/java-motion2/frames` (`-Scenario motion`).
 - 31 core tests pass; Clippy clean. Compatibility with jade/resourcify/zoom not tested (packages not cached; needs a download).
 - Next: per-frame timing parity is not measured; PICKUP_ALL fly-to-cursor and the destination "fake item" are not ported.
+
+## 2026-12-05 alpha.5 rework (control fix and timed parity), candidate `alpha5-f`
+
+- State: working tree checkpointed locally (see `HANDOFF.md`). Latest package `target/builds/alpha5-f/alpha5-f.hmod`
+  (`native-0b14f8a-f68ea11a375c`, built from the current `src/`). The local tag `v0.1.0-alpha.5` still points at `579ed30`
+  (before this rework); it was not moved.
+- Control after closing the inventory: the screen now closes at once and the close animation is drawn from a recorded
+  vertex snapshot ("ghost"), so movement, camera and keys return immediately. Measured with `scripts/measure-close.ps1`:
+  before 432-452 ms (alpha5-b), after 46-50 ms vs vanilla Horizon 46-55 ms (`target/runs/alpha5-d-close2`,
+  `alpha5-d-close-vanilla`). `window_close` now defaults to `false` like the shipped Java 3.4.2 config.
+- Timed Java/Horizon capture: Java reference PNG writes moved off the render thread (frames ~20 ms instead of ~100 ms);
+  Java `ticks.csv` traces GUI Tween's window counters; Horizon `GUI_TWEEN_PROBE` writes the animation tick into pixel (2,2).
+  Window open/close/interrupt compared tick-aligned (`target/parity/window-e`).
+- Fixed after frame comparison: tooltip fade now applies to text only (Java 26.3 renders the background opaque); a stack
+  placed under the pointer no longer keeps the hover scale (`target/parity/items-f`).
+- HUD timed comparison started: Java `target/java-ref/java-hud-v`, Horizon `target/runs/alpha5-f-hud`, analysis
+  `target/parity/hud-f` (`scripts/parity/analyze-frames.ps1`). Select zoom and lack shake match; armor/xp probes were
+  polluted by chat command feedback, so both fixtures now hide chat (`chatVisibility 2`) - recapture pending.
+- 33 core tests pass; Clippy clean. Benchmarks were not rerun after the rework.
+- Next command: `./scripts/parity/run-reference-items.ps1 -Scenario hud -Name java-hud-w -Width 960 -Height 540 -GuiScale 2 -MaxFps 60`
+  then `./scripts/parity/capture-horizon.ps1 -Candidate alpha5-f -Name hud2 -Scenario hud -Fresh -Stop -Setting 'hud_zoom_rewind=true'`
+  and `./scripts/parity/analyze-frames.ps1 -Scenario hud -Java target/java-ref/java-hud-w/frames -Horizon target/runs/alpha5-f-hud2/visual/frames -Out target/parity/hud-g`.

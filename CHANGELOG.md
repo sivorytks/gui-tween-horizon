@@ -5,6 +5,13 @@
 - Added container item motion: shift-click and swap flight with an arrival punch, place pulse, quick-craft pulse and same-item shake while carrying.
 - Added per-screen toggles for the inventory/containers and the creative inventory.
 - Added settings for each item motion effect.
+- Fix: player movement, camera and keys return immediately after closing a screen. The close animation is now drawn from a
+  snapshot of the last screen frame after the real close; close-to-control latency equals vanilla Horizon.
+- Fix: a close during an opening starts from the rest pose, as upstream.
+- Change: the window close animation is off by default, matching the shipped GUI Tween 3.4.2 config.
+- Fix: the tooltip fade applies to text only, as rendered by GUI Tween 3.4.2 on Minecraft 26.3.
+- Fix: a stack placed under the pointer returns from the hover scale.
+- Dev aids: `GUI_TWEEN_PROBE` (animation tick in a corner pixel), timed Java/Horizon capture and analysis scripts.
 
 ## 0.1.0-alpha.4 (development)
 

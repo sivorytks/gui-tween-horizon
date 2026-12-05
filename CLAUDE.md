@@ -8,7 +8,8 @@
 
 ## Scope
 Port GUI Tween (upstream: github.com/remarxk/GUI-Tween, MIT, pinned in `docs/PORTING_PLAN.md`) to a native Horizon mod in Rust.
-Current state and next steps live in `docs/PROGRESS.md`.
+Current state and next steps live in `docs/PROGRESS.md`; the full handoff (commands, evidence, dead ends) is `HANDOFF.md`.
+Other agents (Codex, Gemini in Antigravity) follow `AGENTS.md`, which defers to these rules.
 
 ## Read-only neighbours (never modify)
 `C:\Users\admin\Desktop\smooth scrolling port` (reference: SDK, launcher, scripts, Java sources), Particular, every other mod project.
@@ -32,7 +33,7 @@ Copy small needed scripts into this project; reference big files in place (`docs
 - `rust-dev` (Sonnet): default for implementation, Java->Rust porting, tests, optimisation.
 - `architect` (Opus): architecture, complex rendering, hard debugging, final review. Only when justified.
 - `scout` (Haiku): file navigation, routine research, docs, simple checks.
-No subagents without a concrete need. One agent at a time by default; no recursive delegation; no duplicated research. Codex-side delegation rules are in `AGENTS.md`.
+No subagents without a concrete need. One agent at a time by default; no recursive delegation; no duplicated research. Codex- and Gemini-side rules are in `AGENTS.md`.
 
 ## Safety
 Keep permission prompts on. No credentials in files. Hooks block writes outside this folder. Leave `.claude/` intact for handoffs; the post-edit hook only runs rustfmt (no automatic cargo check). Do not publish, push or release without explicit approval.

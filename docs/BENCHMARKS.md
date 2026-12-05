@@ -64,3 +64,25 @@ The HUD span increased by 0.214 ms/frame with the effects enabled on the same bi
 The pinned build wrote Horizon span summaries. Windows Performance Recorder rejected the CPU sampling policy (0xc5585011). Use `scripts/read-profile.ps1 -Path <capture.hzperf>` to read the saved captures. The fixed-seed pass measures the render costs and localizes the whole-process variation outside the render thread; attribution to a specific worker routine remains open.
 
 The optimization caches the optional slot logger's environment lookup, records item geometry only during the window fade, reuses the geometry buffer, skips unnecessary HUD clocks, and scans only the affected tail of ordered depth blends. Whole-process trials offer no stable speedup estimate for those changes.
+
+## 2026-12-05, alpha.5 close-to-control latency, `scripts/measure-close.ps1`
+
+Method: open the survival inventory, press the close key (`e`), hold `w`, and poll `horizon-ctl state` every ~10 ms. Times are
+from the close-key reply until the screen reports closed, the pointer is grabbed and the player position changes.
+
+| Build | Run dir | Screen closed ms | Moving ms |
+| --- | --- | --- | --- |
+| alpha5-b (close tween blocks the close) | `target/runs/alpha5-b-close` | 432-452 | 452-498 |
+| alpha5-d (ghost close), long-running client | `target/runs/alpha5-d-close` | 97-101 | 97-101 |
+| alpha5-d (ghost close), fresh client | `target/runs/alpha5-d-close2` | 46-50 | 50-92 |
+| Vanilla Horizon (no mod), fresh client | `target/runs/alpha5-d-close-vanilla` | 46-55 | 67-92 |
+
+The ghost close returns control as fast as vanilla. The ~100 ms rows came from a client that had been running for a long
+time and are not a mod cost (the fresh rerun of the same build matches vanilla). The Java mod was not measured with this
+method (upstream also returns input to the game at once while its close tween draws).
+
+## Not yet measured after the alpha.5 rework
+
+`scripts/bench.ps1` was not rerun on `alpha5-f`. The ghost close copies the window vertices once per frame only while an
+animated screen is open with `window_close` enabled (now off by default). A rerun with `-Candidate alpha5-f -Baseline alpha3-final -IncludeDisabled -Profile -Seed 574`
+is the next benchmark step.

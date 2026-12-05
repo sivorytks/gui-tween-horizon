@@ -40,6 +40,7 @@ foreach ($kv in $Set) {
 }
 Copy-Item -LiteralPath "$reference/saves/New World" -Destination "$isolated/saves/New World" -Recurse
 (Get-Content -LiteralPath "$reference/options.txt") -replace '^pauseOnLostFocus:.*$','pauseOnLostFocus:false' -replace '^renderDistance:.*$','renderDistance:3' -replace '^inactivityFpsLimit:.*$','inactivityFpsLimit:"minimized"' |
+    ForEach-Object { if ($Scenario -eq 'hud') { $_ -replace '^chatVisibility:.*$','chatVisibility:2' } else { $_ } } |
     ForEach-Object { if ($GuiScale -gt 0) { $_ -replace '^guiScale:.*$',"guiScale:$GuiScale" } else { $_ } } |
     ForEach-Object { if ($MaxFps -gt 0) { $_ -replace '^maxFps:.*$',"maxFps:$MaxFps" -replace '^enableVsync:.*$','enableVsync:false' } else { $_ } } |
     Set-Content -LiteralPath "$isolated/options.txt"

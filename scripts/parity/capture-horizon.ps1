@@ -32,9 +32,10 @@ $phases = switch ($Scenario) {
     }
     'hud' {
         # Mirrors the Java `hud` fixture steps (ReferenceCapture.hud); frames cover each Java step duration.
-        $setup += '; command time set noon; command weather clear; look 0 -90; command item replace entity @s hotbar.0 with minecraft:iron_sword; command item replace entity @s hotbar.1 with minecraft:oak_planks 16; command item replace entity @s hotbar.2 with minecraft:bow; command item replace entity @s hotbar.3 with minecraft:arrow 8; command xp set @s 3 levels; command item replace entity @s armor.chest with minecraft:air; select 1; sleep 1.5'
+        # Chat hidden: command feedback would animate over the armor row and the experience number.
+        $setup += '; options-set chatVisibility 2; command time set noon; command weather clear; look 0 -90; command item replace entity @s hotbar.0 with minecraft:iron_sword; command item replace entity @s hotbar.1 with minecraft:oak_planks 16; command item replace entity @s hotbar.2 with minecraft:bow; command item replace entity @s hotbar.3 with minecraft:arrow 8; command xp set @s 3 levels; command item replace entity @s armor.chest with minecraft:air; select 1; sleep 1.5'
         @(
-            @{ name = 'select'; before = @(); input = 'select 2'; frames = 4 },
+            @{ name = 'select'; before = @(); input = 'select 2'; frames = 3 },
             @{ name = 'rewind'; before = @(); input = 'select 1'; frames = 14 },
             @{ name = 'attack'; before = @(); input = 'mouse left click'; frames = 11 },
             @{ name = 'use'; before = @('select 3', 'sleep 0.6'); input = 'mouse right down'; frames = 12 },

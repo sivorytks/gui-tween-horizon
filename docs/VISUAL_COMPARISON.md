@@ -24,7 +24,7 @@ Port: candidate `alpha2-n` in Horizon (Minecraft 26.3 data).
 
 ## Findings outside the port
 - GUI Tween 3.4.2 ships `enableCloseWindow = false` by default, although the pinned source defines `true`.
-  The port keeps the pinned source default (`true`); the reference instance config was switched to `true` for comparison.
+  Since alpha5-f the port uses the shipped default (`false`); comparisons enable it on both sides.
 - Smooth Swapping 0.9.11 exists only for Java/NeoForge/Fabric; there is no Horizon build, so compatibility inside Horizon
   cannot be tested.
 
@@ -86,3 +86,66 @@ Java 3.4.2: `target/java-ref/java-motion2/frames` (`run-reference-items.ps1 -Sce
 | Swap and quick-craft | Horizon only: the swapped stack flies to its new slot, and the drag split slots pulse from 16x17 to 14x15 px. |
 
 Screenshot intervals were 40-80 ms, so these frames show direction, amplitude and approximate duration. They do not establish per-frame timing parity.
+
+## Alpha.5 timed comparison (method)
+
+All runs below use GUI scale 2, 960x540, 60 FPS cap, vsync off, identical GUI Tween defaults
+(`target/java-ref/guitween-client.default.toml`), and file names `<phase>-<NN>-<ms since input>.png`.
+
+- Java: `scripts/parity/run-reference-items.ps1 -Scenario <items|window|hud|overlays|motion> -Name <run> -Width 960 -Height 540 -GuiScale 2 -MaxFps 60 [-Set key=value]`.
+  The fixture (`ReferenceCapture.java`) drives the game in-process; PNG encoding runs on a background pool so captured frames
+  stay ~20 ms apart (synchronous writes stretched frames to ~100 ms and distorted GUI Tween's per-frame clock).
+  For `window` it writes `frames/ticks.csv` with `GUITweenUtility.openScreenTick/closeScreenTick` per frame.
+  A frame shows the counters of the previous frame (upstream advances them after drawing).
+- Horizon: `scripts/parity/capture-horizon.ps1 -Candidate <c> -Name <n> -Scenario <items|window|hud|overlays> -Fresh -Stop [-Probe] [-Setting k=v]`.
+  Stamps are control-socket reply times; the analyzers subtract a calibrated 38 ms screenshot latency.
+  With `-Probe` (`GUI_TWEEN_PROBE`), pixel (2,2) carries open/close ticks x 20 (R = open, G = close, B = 200 marker; alpha5-e used R = marker).
+- Analysis: `analyze-window.ps1` (panel dy, item opacity, backdrop), `analyze-items.ps1` (chest bbox, tooltip text),
+  `analyze-frames.ps1` (generic probes for HUD/overlays: bbox, area, brightness and distance to the settled frame). Each writes CSV and PNG charts.
+
+## Alpha.5 window (tick-aligned)
+
+Java `target/java-ref/java-window-v2` (frames) + `java-window-t3` (`ticks.csv`, no screenshots), with `enableCloseWindow = true`.
+Horizon `target/runs/alpha5-e-win` (probe), vanilla baseline `target/runs/alpha5-e-win-off`. Result: `target/parity/window-e/window.png`, `window.csv`.
+
+| Effect | Result |
+| --- | --- |
+| Open slide | Same OutBack curve over 6 ticks, overshoot about -5 GUI px |
+| Item/text fade | Same InOutSine opacity curve, starting from alpha 0 |
+| Close slide | Same 300 px InOutSine slide over 6 ticks |
+| Close during opening | Both close from the rest pose (upstream `startCloseWindowTween`), not from the current pose |
+| Backdrop | Same fade timing. Absolute darkness differs: Horizon's vanilla backdrop is a uniform `rgba(16,16,16,160)`, Java 26.3 a gradient `0xC0101010 -> 0xD0101010` (vanilla difference) |
+
+## Alpha.5 items (timed)
+
+Java `target/java-ref/java-items-v/frames`; Horizon `target/runs/alpha5-e-items` (before fixes) and `target/runs/alpha5-f-items` (after);
+hover-scale-off control `target/runs/alpha5-f-items-nohover`. Results `target/parity/items-e`, `items-f`, `items-f-nohover`.
+
+| Effect | Java | Horizon alpha5-f | State |
+| --- | --- | --- | --- |
+| Hover scale | 11x12.5 -> 13x15 GUI px | 11x12.5 -> 14x15 | Height equal; width +1 px from rasterisation (Java draws items above 16 px through the vanilla oversized-item renderer, with different lighting; Horizon re-rasterises the geometry with a nearest sampler). Not fixable in the mod |
+| Hover start | growth visible from ~170 ms; Java frames 55 -> 143 ms show a hitch | growth from the first frame | Start latency not comparable because of the Java hitch |
+| Tooltip | background opaque from the first frame, text fades | was: whole tooltip faded. Fixed: text-only fade | fixed |
+| Placed under pointer | stack shrinks back to 11x12.5 by ~190 ms | was: kept 14x15. Fixed: shrinks by ~190 ms | fixed |
+| Click pulse | peak 15x17.5 at 76 ms -> 13x15 | peak 15x17 at 92 ms -> 13-14x15 | matches within a frame |
+| Drag sway | width peak 15.5 at 86-124 ms, settles 13-14 | width peak 15.5 at 70-133 ms, settles 14 | matches |
+
+## Alpha.5 HUD (timed, partial)
+
+Java `target/java-ref/java-hud-v/frames`, Horizon `target/runs/alpha5-f-hud/visual/frames`, analysis `target/parity/hud-f/hud.png`, `hud.csv`.
+
+| Effect | Result |
+| --- | --- |
+| Selected item zoom | Width 25 -> 27.5 GUI px, settled at ~145-170 ms in both |
+| Zoom rewind (opt-in) | Same shape; Horizon's rewind took longer because its select step lasted ~250 ms instead of 160 ms (rewind runs the zoom ticks backwards, as upstream). Select step shortened to 3 frames for the rerun |
+| Empty-hand shake | +-1 GUI px in x, +-1.5 in y, ends at ~370 ms in both |
+| Attack, use, release | Curves recorded in the chart, both settle at similar times; not reviewed in detail |
+| Experience, armor | Inconclusive: command feedback in chat animated over the probe regions. Both fixtures now hide chat for the `hud` scenario; recapture pending |
+
+Backgrounds differ between the two worlds (Java faces a wall, Horizon tree leaves), so probes use colour classes over the
+hotbar and distance to each client's own settled frame.
+
+## Remaining timed comparisons
+
+Overlays (chat, boss bars), container motion (flight, shake, place pulse, quick-craft), output bounce, creative inventory,
+30 and 144+ FPS runs. Scenarios `overlays` exist in both capture scripts; `motion` exists only on the Java side.
