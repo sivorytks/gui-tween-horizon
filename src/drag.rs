@@ -20,7 +20,12 @@ pub struct DragParams {
 
 impl Default for DragParams {
     fn default() -> Self {
-        Self { max_angle: 15.0, sensitivity: 8.0, stiffness: 26.0, damping: 0.25 }
+        Self {
+            max_angle: 15.0,
+            sensitivity: 8.0,
+            stiffness: 26.0,
+            damping: 0.25,
+        }
     }
 }
 
@@ -101,7 +106,11 @@ mod tests {
             d.set_pos(i as f32 * 3.0);
             d.update(1.0, p);
         }
-        assert!(d.angle().abs() > 1.0 && d.angle().abs() <= 30.0, "angle {}", d.angle());
+        assert!(
+            d.angle().abs() > 1.0 && d.angle().abs() <= 30.0,
+            "angle {}",
+            d.angle()
+        );
         for _ in 0..400 {
             d.set_pos(57.0);
             d.update(1.0, p);

@@ -92,7 +92,11 @@ impl Hotbar {
     }
 
     pub fn zoom(&self, slot: usize) -> f32 {
-        self.zooms.get(slot).copied().flatten().map_or(1.0, Zoom::scale)
+        self.zooms
+            .get(slot)
+            .copied()
+            .flatten()
+            .map_or(1.0, Zoom::scale)
     }
 
     pub fn name(&self, now: f32) -> (f32, f32) {

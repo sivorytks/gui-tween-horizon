@@ -37,6 +37,10 @@ pub struct Settings {
     pub output: bool,
     pub output_duration: f32,
     pub output_ease: Ease,
+    pub items: ItemMotion,
+    /// Per-screen exclusions (upstream `disableNames`); Horizon distinguishes the inventory/containers and creative.
+    pub screen_inventory: bool,
+    pub screen_creative: bool,
     pub hud_zoom: bool,
     pub hud_zoom_rewind: bool,
     pub hud_name: bool,
@@ -124,10 +128,18 @@ impl Default for Settings {
             click_strength: 0.2,
             click_duration: 5.0,
             drag: true,
-            drag_params: crate::drag::DragParams { max_angle: 15.0, sensitivity: 8.0, stiffness: 26.0, damping: 0.25 },
+            drag_params: crate::drag::DragParams {
+                max_angle: 15.0,
+                sensitivity: 8.0,
+                stiffness: 26.0,
+                damping: 0.25,
+            },
             output: true,
             output_duration: 5.0,
             output_ease: Ease::OutBack,
+            items: ItemMotion::default(),
+            screen_inventory: true,
+            screen_creative: true,
             hud_zoom: true,
             hud_zoom_rewind: false,
             hud_name: true,
@@ -157,4 +169,57 @@ pub fn current() -> Settings {
 
 pub fn publish(s: Settings) {
     CURRENT.set(s);
+}
+
+/// Container item motion beyond hover/click (upstream `ContainerItemTween` and the same-item shake).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ItemMotion {
+    pub same_item: bool,
+    pub same_item_delay: f32,
+    pub same_item_shake_duration: f32,
+    pub same_item_shake_wait: f32,
+    pub same_item_shake_strength: f32,
+    pub same_item_shake_frequency: f32,
+    pub quick: bool,
+    pub quick_duration: f32,
+    pub move_item: bool,
+    pub move_duration: f32,
+    pub move_ease: Ease,
+    pub finish: bool,
+    pub finish_strength: f32,
+    pub finish_duration: f32,
+    pub pickup: bool,
+    pub pickup_duration: f32,
+    pub pickup_ease: Ease,
+}
+
+impl Default for ItemMotion {
+    /// Defaults of GUI Tween 3.4.2 (`guitween-client.toml`).
+    fn default() -> Self {
+        Self {
+            same_item: true,
+            same_item_delay: 8.0,
+            same_item_shake_duration: 8.0,
+            same_item_shake_wait: 20.0,
+            same_item_shake_strength: 1.5,
+            same_item_shake_frequency: 1.0,
+            quick: true,
+            quick_duration: 4.0,
+            move_item: true,
+            move_duration: 6.0,
+            move_ease: Ease::InOutSine,
+            finish: true,
+            finish_strength: 0.2,
+            finish_duration: 6.0,
+            pickup: true,
+            pickup_duration: 4.0,
+            pickup_ease: Ease::InOutSine,
+        }
+    }
+}
+
+impl ItemMotion {
+    pub fn same_item_cycle(&self) -> f32 {
+        self.same_item_delay + self.same_item_shake_duration + self.same_item_shake_wait
+    }
 }

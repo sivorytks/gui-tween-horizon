@@ -19,7 +19,7 @@
       { "hooks": [ { "type": "command", "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".claude/hooks/checkpoint.ps1"], "timeout": 30 } ] }
     ],
     "PostToolUse": [
-      { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".claude/hooks/rust-post-edit.ps1"], "timeout": 90 } ] }
+      { "matcher": "Edit|Write", "hooks": [ { "type": "command", "command": "powershell", "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ".claude/hooks/rust-post-edit.ps1"], "timeout": 15 } ] }
     ]
   }
 }

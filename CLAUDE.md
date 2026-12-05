@@ -8,10 +8,11 @@
 
 ## Scope
 Port GUI Tween (upstream: github.com/remarxk/GUI-Tween, MIT, pinned in `docs/PORTING_PLAN.md`) to a native Horizon mod in Rust.
-Preparation is done only when `docs/PROGRESS.md` says so. Do not start porting code until the user gives a concrete task.
+Current state and next steps live in `docs/PROGRESS.md`.
 
 ## Read-only neighbours (never modify)
 `C:\Users\admin\Desktop\smooth scrolling port` (reference: SDK, launcher, scripts, Java sources), Particular, every other mod project.
+Also read-only: upstream sources, SDK caches and user game profiles (Prism instances other than `GUI-Tween-Reference`). Build and test only with the project-local launcher home (`target/launcher-home`) and temporary worlds.
 Copy small needed scripts into this project; reference big files in place (`docs/PORTING_PLAN.md` lists paths). Never re-download cached SDKs/toolchains.
 
 ## Toolchain
@@ -31,10 +32,10 @@ Copy small needed scripts into this project; reference big files in place (`docs
 - `rust-dev` (Sonnet): default for implementation, Java->Rust porting, tests, optimisation.
 - `architect` (Opus): architecture, complex rendering, hard debugging, final review. Only when justified.
 - `scout` (Haiku): file navigation, routine research, docs, simple checks.
-One agent at a time by default; no recursive delegation; no duplicated research.
+No subagents without a concrete need. One agent at a time by default; no recursive delegation; no duplicated research. Codex-side delegation rules are in `AGENTS.md`.
 
 ## Safety
-Keep permission prompts on. No credentials in files. Hooks block writes outside this folder. Do not publish, push or release without explicit approval.
+Keep permission prompts on. No credentials in files. Hooks block writes outside this folder. Leave `.claude/` intact for handoffs; the post-edit hook only runs rustfmt (no automatic cargo check). Do not publish, push or release without explicit approval.
 
 ## Licensing
 Upstream is MIT (c) GUITween: keep the copyright notice and licence text in the port (`NOTICE.md`/`LICENSE`).

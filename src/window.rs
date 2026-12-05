@@ -52,7 +52,12 @@ impl WindowState {
     }
 
     fn rest() -> Frame {
-        Frame { dx: 0.0, dy: 0.0, alpha: 1.0, dim: 1.0 }
+        Frame {
+            dx: 0.0,
+            dy: 0.0,
+            alpha: 1.0,
+            dim: 1.0,
+        }
     }
 
     /// Ask to close the screen with an animation. Returns `true` when the close is now animated
@@ -61,7 +66,12 @@ impl WindowState {
         if self.closing.is_some() {
             return true;
         }
-        if key.is_none() || key != self.key || !s.enable || !s.window_close || s.close_total() <= 0.0 {
+        if key.is_none()
+            || key != self.key
+            || !s.enable
+            || !s.window_close
+            || s.close_total() <= 0.0
+        {
             return false;
         }
         let from = self.open_frame(now, s).unwrap_or_else(Self::rest);
@@ -71,7 +81,8 @@ impl WindowState {
 
     /// True once a started close animation has finished and the real close should run.
     pub fn close_finished(&self, now: f64, s: &Settings) -> bool {
-        self.closing.is_some_and(|c| ((now - c.start) as f32 * TICKS_PER_SECOND) >= s.close_total())
+        self.closing
+            .is_some_and(|c| ((now - c.start) as f32 * TICKS_PER_SECOND) >= s.close_total())
     }
 
     /// Forget a pending close (the real close ran or the screen changed).
@@ -92,7 +103,10 @@ impl WindowState {
             let tick = ((now - c.start) as f32 * TICKS_PER_SECOND).max(0.0);
             let mp = progress(tick, s.close_move_duration);
             let gp = progress(tick, s.close_gradient_duration);
-            let (ek, eg) = (s.close_move_ease.apply(mp.clamp(0.0, 1.0)), s.close_gradient_ease.apply(gp.clamp(0.0, 1.0)));
+            let (ek, eg) = (
+                s.close_move_ease.apply(mp.clamp(0.0, 1.0)),
+                s.close_gradient_ease.apply(gp.clamp(0.0, 1.0)),
+            );
             let fade = (1.0 - eg).clamp(0.0, 1.0);
             return Some(Frame {
                 dx: c.from.dx + (s.close_move_x - c.from.dx) * ek,
@@ -106,7 +120,11 @@ impl WindowState {
 }
 
 fn progress(tick: f32, duration: f32) -> f32 {
-    if duration <= 0.0 { 1.0 } else { tick / duration }
+    if duration <= 0.0 {
+        1.0
+    } else {
+        tick / duration
+    }
 }
 
 #[cfg(test)]

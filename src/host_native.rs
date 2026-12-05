@@ -30,7 +30,12 @@ thread_local! { static HOST: RefCell<Host> = RefCell::new(Host::default()); }
 /// Upstream animates `AbstractContainerScreen`s; in Horizon those are the inventory and creative screens
 /// (every chest, furnace, crafting table... opens as `Inventory`).
 fn is_animated(name: &str) -> bool {
-    matches!(name, "Inventory" | "Creative")
+    let s = settings::current();
+    match name {
+        "Inventory" => s.screen_inventory,
+        "Creative" => s.screen_creative,
+        _ => false,
+    }
 }
 
 fn load(game: &Game<'_>) {
@@ -59,6 +64,13 @@ fn load(game: &Game<'_>) {
     flag("click", &mut s.click);
     flag("drag", &mut s.drag);
     flag("output", &mut s.output);
+    flag("item_same", &mut s.items.same_item);
+    flag("item_quick", &mut s.items.quick);
+    flag("item_move", &mut s.items.move_item);
+    flag("item_finish", &mut s.items.finish);
+    flag("item_pickup", &mut s.items.pickup);
+    flag("screen_inventory", &mut s.screen_inventory);
+    flag("screen_creative", &mut s.screen_creative);
     num("click_scale", &mut s.click_scale);
     num("click_strength", &mut s.click_strength);
     num("click_duration", &mut s.click_duration);
@@ -143,7 +155,7 @@ pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
     });
     ITEMS.with_borrow_mut(|i| {
         i.capture_ranges = fade_items;
-        i.output_model = None;
+        i.slot_fx = None;
         i.item_ranges.clear();
     });
 }
@@ -158,10 +170,18 @@ pub fn window_end(_game: &Game<'_>, batch: &mut HudBatch) {
     let (w, hgt) = (batch.width, batch.height);
     let viewport = [batch.width * batch.scale, batch.height * batch.scale];
     if frame.dx != 0.0 || frame.dy != 0.0 {
-        let first = batch.blends.partition_point(|(range, _)| (range.start as usize) < start);
+        let first = batch
+            .blends
+            .partition_point(|(range, _)| (range.start as usize) < start);
         for (_, blend) in &mut batch.blends[first..] {
             if let Blend::Depth(scissor) | Blend::DepthGlint(scissor) = blend {
-                *scissor = map_scissor(*scissor, viewport, [0.0; 2], 1.0, [frame.dx * batch.scale, frame.dy * batch.scale]);
+                *scissor = map_scissor(
+                    *scissor,
+                    viewport,
+                    [0.0; 2],
+                    1.0,
+                    [frame.dx * batch.scale, frame.dy * batch.scale],
+                );
             }
         }
     }
@@ -249,7 +269,7 @@ pub fn close_tick(game: &mut Game<'_>) {
             load(game);
         }
     });
-    items_frame();
+    items_frame(game.carried.as_ref());
     frame_prepare(game);
     let due = HOST.with_borrow_mut(|h| {
         if !h.window.is_closing() {
@@ -275,6 +295,7 @@ pub fn close_tick(game: &mut Game<'_>) {
 use gui_tween_core::{
     drag::{DragTween, click_pulse},
     ease::tween as lerp,
+    slots::{SlotFx, SlotMotion, classify},
     tween::{TICKS_PER_SECOND, Tween},
 };
 use horizon_client::items::ItemStack;
@@ -290,6 +311,8 @@ struct Pending {
     /// Only the count glyphs (decorations) instead of the whole range.
     text_only: bool,
     decoration: Option<(f32, f32)>,
+    /// Translation after the scale/rotation (slot flights, same-item shake).
+    offset: (f32, f32),
 }
 
 #[derive(Default)]
@@ -307,7 +330,13 @@ struct Items {
     carried_seen: bool,
     click_start: Option<f64>,
     outputs: HashMap<usize, (ItemStack, Tween, bool)>,
-    output_model: Option<(f32, f32, f32)>,
+    /// Transform of the next slot model at (x, y): output bounce, slot flights, pickup and same-item shake.
+    slot_fx: Option<(f32, f32, SlotFx)>,
+    motion: SlotMotion,
+    slot_now: HashMap<usize, Option<(ItemStack, u32)>>,
+    slot_prev: HashMap<usize, Option<(ItemStack, u32)>>,
+    slot_pos: HashMap<usize, (f32, f32)>,
+    carried_prev: Option<(ItemStack, u32)>,
     /// Vertex ranges of item models drawn this frame: the window fade applies to items and text only (upstream `pushAlpha`).
     item_start: Option<usize>,
     capture_ranges: bool,
@@ -317,7 +346,7 @@ struct Items {
 thread_local! { static ITEMS: RefCell<Items> = RefCell::new(Items::default()); }
 
 /// Per frame (called from `close_tick`, at the start of the frame's layers).
-fn items_frame() {
+fn items_frame(carried: Option<&ItemStack>) {
     let t = HOST.with_borrow_mut(now);
     ITEMS.with_borrow_mut(|i| {
         if !i.tip_seen {
@@ -341,6 +370,28 @@ fn items_frame() {
         for (_, tw, _) in i.outputs.values_mut() {
             tw.advance(dt);
         }
+        // Container item motion: classify what changed since the previous drawn frame (upstream reacts to its click packet).
+        let s = settings::current();
+        let carried = carried.map(kind_of);
+        if !i.slot_now.is_empty() {
+            if i.slot_prev.len() == i.slot_now.len() {
+                let changes = classify(&i.slot_prev, &i.slot_now, &i.carried_prev, &carried);
+                let pos = &i.slot_pos;
+                i.motion.start(&changes, &s.items, |n| pos.get(&n).copied());
+            } else {
+                i.motion.clear();
+            }
+            i.slot_prev = std::mem::take(&mut i.slot_now);
+        } else if !i.slot_prev.is_empty() {
+            i.slot_prev.clear();
+            i.slot_pos.clear();
+            i.motion.clear();
+        }
+        let changed = carried.as_ref().map(|c| &c.0) != i.carried_prev.as_ref().map(|c| &c.0);
+        i.motion
+            .advance_same_item(carried.is_some(), changed, dt, &s.items);
+        i.motion.advance(dt, &s.items);
+        i.carried_prev = carried;
     });
 }
 
@@ -371,9 +422,18 @@ fn map_scissor(
     let map = |axis: usize, value: f32| (value - pivot[axis]) * scale + pivot[axis] + offset[axis];
     let left = map(0, rect[0] as f32).floor().clamp(0.0, viewport[0]);
     let top = map(1, rect[1] as f32).floor().clamp(0.0, viewport[1]);
-    let right = map(0, rect[0] as f32 + rect[2] as f32).ceil().clamp(left, viewport[0]);
-    let bottom = map(1, rect[1] as f32 + rect[3] as f32).ceil().clamp(top, viewport[1]);
-    [left as u32, top as u32, (right - left) as u32, (bottom - top) as u32]
+    let right = map(0, rect[0] as f32 + rect[2] as f32)
+        .ceil()
+        .clamp(left, viewport[0]);
+    let bottom = map(1, rect[1] as f32 + rect[3] as f32)
+        .ceil()
+        .clamp(top, viewport[1]);
+    [
+        left as u32,
+        top as u32,
+        (right - left) as u32,
+        (bottom - top) as u32,
+    ]
 }
 
 fn tooltip_end(batch: &mut HudBatch) {
@@ -410,6 +470,7 @@ fn transform_range(
     centre: (f32, f32),
     scale: f32,
     angle_deg: f32,
+    offset: (f32, f32),
     text_only: bool,
 ) {
     let (cx, cy) = centre;
@@ -423,8 +484,8 @@ fn transform_range(
         .filter(|v| !text_only || (v.text == 1 && near(v.pos, centre)))
     {
         let (dx, dy) = ((v.pos[0] - cx) * scale, (v.pos[1] - cy) * scale);
-        v.pos[0] = cx + dx * cos - dy * sin;
-        v.pos[1] = cy + dx * sin + dy * cos;
+        v.pos[0] = cx + dx * cos - dy * sin + offset.0;
+        v.pos[1] = cy + dx * sin + dy * cos + offset.1;
     }
     if text_only {
         return;
@@ -432,14 +493,22 @@ fn transform_range(
     // A rotated, scaled 16x16 box fits in a square of side 16 * scale * (|sin| + |cos|).
     let grow = (scale * (sin.abs() + cos.abs())).max(scale);
     let viewport = [batch.width * px, batch.height * px];
-    let first = batch.blends.partition_point(|(range, _)| (range.start as usize) < start);
+    let first = batch
+        .blends
+        .partition_point(|(range, _)| (range.start as usize) < start);
     for (_, blend) in &mut batch.blends[first..] {
-            match blend {
-                Blend::Depth(c) | Blend::DepthGlint(c) => {
-                    *c = map_scissor(*c, viewport, [cx * px, cy * px], grow, [0.0; 2]);
-                }
-                _ => {}
+        match blend {
+            Blend::Depth(c) | Blend::DepthGlint(c) => {
+                *c = map_scissor(
+                    *c,
+                    viewport,
+                    [cx * px, cy * px],
+                    grow,
+                    [offset.0 * px, offset.1 * px],
+                );
             }
+            _ => {}
+        }
     }
 }
 
@@ -450,7 +519,15 @@ fn near(pos: [f32; 2], centre: (f32, f32)) -> bool {
 /// Apply every deferred transform; the range ends where the next draw begins.
 pub fn flush_pending(batch: &mut HudBatch) {
     if let Some(p) = ITEMS.with_borrow_mut(|i| i.pending.take()) {
-        transform_range(batch, p.start, p.centre, p.scale, p.angle, p.text_only);
+        transform_range(
+            batch,
+            p.start,
+            p.centre,
+            p.scale,
+            p.angle,
+            p.offset,
+            p.text_only,
+        );
     }
 }
 
@@ -461,14 +538,17 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
     let model_start = batch.vertices.len();
     if let Some((zoom, scale, angle)) = super::gui_tween_hud::item(game, stack) {
         if zoom != 1.0 || scale != 1.0 || angle != 0.0 {
-            ITEMS.with_borrow_mut(|i| i.cur = Some(Pending {
-                start: model_start,
-                centre: (x + 8.0, y + 8.0),
-                scale: scale * zoom,
-                angle,
-                text_only: false,
-                decoration: Some((zoom, 0.0)),
-            }));
+            ITEMS.with_borrow_mut(|i| {
+                i.cur = Some(Pending {
+                    start: model_start,
+                    centre: (x + 8.0, y + 8.0),
+                    scale: scale * zoom,
+                    angle,
+                    text_only: false,
+                    decoration: Some((zoom, 0.0)),
+                    offset: (0.0, 0.0),
+                })
+            });
         }
         return;
     }
@@ -483,7 +563,8 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
         return;
     }
     let (cx, cy) = game.cursor;
-    let carried = game.carried.is_some() && (cx - 8.0 - x).abs() < 0.01 && (cy - 8.0 - y).abs() < 0.01;
+    let carried =
+        game.carried.is_some() && (cx - 8.0 - x).abs() < 0.01 && (cy - 8.0 - y).abs() < 0.01;
     let start = batch.vertices.len();
     let centre = (x + 8.0, y + 8.0);
     if carried {
@@ -519,6 +600,7 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
                     angle,
                     text_only: false,
                     decoration: None,
+                    offset: (0.0, 0.0),
                 });
             }
         });
@@ -543,10 +625,18 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
             }
             i.hovered = None;
         }
-        let output = i.output_model.take().filter(|&(sx, sy, _)| sx == x && sy == y);
-        let hover = i.hover.get(&key).filter(|_| s.hover).map_or(1.0, Tween::value);
-        let scale = hover * output.map_or(1.0, |(_, _, scale)| scale);
-        if (scale - 1.0).abs() > 1e-4 {
+        let fx = i
+            .slot_fx
+            .take()
+            .filter(|&(sx, sy, _)| sx == x && sy == y)
+            .map_or(SlotFx::IDENTITY, |(_, _, f)| f);
+        let hover = i
+            .hover
+            .get(&key)
+            .filter(|_| s.hover)
+            .map_or(1.0, Tween::value);
+        let scale = hover * fx.scale;
+        if (scale - 1.0).abs() > 1e-4 || fx.offset != (0.0, 0.0) {
             i.cur = Some(Pending {
                 start,
                 centre,
@@ -554,6 +644,7 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
                 angle: 0.0,
                 text_only: false,
                 decoration: None,
+                offset: fx.offset,
             });
         }
     });
@@ -572,7 +663,7 @@ pub fn item_end(batch: &mut HudBatch, _x: f32, _y: f32) {
     let Some(p) = p else {
         return;
     };
-    transform_range(batch, p.start, p.centre, p.scale, p.angle, false);
+    transform_range(batch, p.start, p.centre, p.scale, p.angle, p.offset, false);
     let (scale, angle) = p.decoration.unwrap_or((p.scale, p.angle));
     if scale == 1.0 && angle == 0.0 {
         return;
@@ -597,43 +688,54 @@ pub fn slot_begin(
     y: f32,
 ) {
     log_slot(slot, x, y);
-    if !is_output_slot(slot) {
-        return;
-    }
-    ITEMS.with_borrow_mut(|i| i.output_model = None);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
-    if !animated || !s.enable || !s.output {
-        return;
-    }
-    let Some(stack) = stack else { return };
     ITEMS.with_borrow_mut(|i| {
-        let entry = i.outputs.entry(slot);
-        use std::collections::hash_map::Entry;
-        let tw = match entry {
-            Entry::Occupied(mut e) => {
-                if &e.get().0 != stack {
-                    *e.get_mut() = (
-                        stack.clone(),
-                        Tween::new(0.0, 1.0, s.output_duration, s.output_ease),
-                        true,
-                    );
+        i.slot_fx = None;
+        if !animated || !s.enable {
+            return;
+        }
+        i.slot_now.insert(slot, stack.as_ref().map(kind_of));
+        i.slot_pos.insert(slot, (x, y));
+        let Some(stack) = stack else { return };
+        let mut fx = SlotFx::IDENTITY;
+        if s.output && is_output_slot(slot) {
+            use std::collections::hash_map::Entry;
+            let fresh = || Tween::new(0.0, 1.0, s.output_duration, s.output_ease);
+            let tw = match i.outputs.entry(slot) {
+                Entry::Occupied(mut e) => {
+                    if &e.get().0 != stack {
+                        *e.get_mut() = (stack.clone(), fresh(), true);
+                    }
+                    e.get_mut().2 = true;
+                    e.get().1
                 }
-                e.get_mut().2 = true;
-                e.get().1
-            }
-            Entry::Vacant(e) => {
-                e.insert((
-                    stack.clone(),
-                    Tween::new(0.0, 1.0, s.output_duration, s.output_ease),
-                    true,
-                ))
-                .1
-            }
-        };
-        let scale = tw.value();
-        i.output_model = Some((x, y, scale));
+                Entry::Vacant(e) => e.insert((stack.clone(), fresh(), true)).1,
+            };
+            fx.scale = tw.value();
+        }
+        let same = i
+            .carried_prev
+            .as_ref()
+            .is_some_and(|(k, _)| same_kind(k, stack));
+        let m = i.motion.fx(slot, same, s.click_scale, &s.items);
+        fx.scale *= m.scale;
+        fx.offset = m.offset;
+        if fx != SlotFx::IDENTITY {
+            i.slot_fx = Some((x, y, fx));
+        }
     });
+}
+
+/// A stack's kind (count zeroed, so equality means same item and components) and its count.
+fn kind_of(stack: &ItemStack) -> (ItemStack, u32) {
+    let mut kind = stack.clone();
+    kind.count = 0;
+    (kind, stack.count)
+}
+
+fn same_kind(kind: &ItemStack, stack: &ItemStack) -> bool {
+    kind.item == stack.item && kind.damage == stack.damage && kind.extra == stack.extra
 }
 
 /// Crafting-grid result in Horizon's slot numbering (`horizon-ctl`: "200 result").
