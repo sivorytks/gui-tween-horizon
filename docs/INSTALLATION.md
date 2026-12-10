@@ -1,8 +1,8 @@
-# GUI Tween for Horizon — Beta Testing Guide (`0.1.0-beta.2`)
+# GUI Tween for Horizon — Installation and Verification (`0.1.0`)
 
-Thank you for helping test **GUI Tween for Horizon `0.1.0-beta.2`**, an **unofficial native Rust port** of [GUI Tween](https://github.com/remarxk/GUI-Tween) (originally by **remarxk**) for Horizon.
+**GUI Tween for Horizon `0.1.0`**, an **unofficial native Rust port** of [GUI Tween](https://github.com/remarxk/GUI-Tween) (originally by **remarxk**) for Horizon.
 
-> This is a public beta build for testing. This project is not affiliated with or endorsed by remarxk or the Horizon team.
+> This is a stable release; known limitations below still apply. This project is not affiliated with or endorsed by remarxk or the Horizon team.
 
 ---
 
@@ -12,8 +12,8 @@ Native Horizon mods are pinned to an exact Horizon build and mixin ABI. Choose t
 
 | Horizon Nightly | Exact commit | Package |
 | --- | --- | --- |
-| 2026-11-18 | `0b14f8acfd97fa2c750e42795249dcc981178ca4` | `gui-tween-0.1.0-beta.2-horizon-0b14f8a.hmod` |
-| 2026-11-22 | `f1bb66f353cf67f2aa4665293fc75c8d91186fc7` | `gui-tween-0.1.0-beta.2-horizon-f1bb66f.hmod` |
+| 2026-11-18 | `0b14f8acfd97fa2c750e42795249dcc981178ca4` | `gui-tween-0.1.0-horizon-0b14f8a.hmod` |
+| 2026-11-22 | `f1bb66f353cf67f2aa4665293fc75c8d91186fc7` | `gui-tween-0.1.0-horizon-f1bb66f.hmod` |
 
 - **Mixins ABI**: `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`
 - **Minecraft version**: `26.3`
@@ -23,14 +23,14 @@ Attempting to build or load this package on a different Horizon Nightly commit w
 
 ## 2. Package & Verification
 
-- **SHA-256 for the 2026-11-18 package**: `846A39D094549BAA481E42AE5757C66D1AE3BE9B047A37AB841720BD08E39A67`
-- **SHA-256 for the 2026-11-22 package**: `E8FC0E0556F2FCC6D749BB2FDDD458382C14F71BF852035D83F8204193B75E76`
+- **SHA-256 for the 2026-11-18 package**: `26D18D139DCE4B617D63B2F18607FA40CD379D68A9393FDFBE15B7A1EED9DDD`
+- **SHA-256 for the 2026-11-22 package**: `2A0C94818AB950557A2FD23F2292AE9F9272B65236A8FC6D5FD068D8E50D612E`
 - **Packaged icon**: `icon.png` (`256×256` lossless PNG, `6 023` bytes, SHA-256 `0B65F6CC549DF6848D8BC6BE409091C653EB8C3F35FB3EA0BA9E80829C1A2964`), validated by Horizon Launcher (`horizon-mod-package`) and rendered in both the in-game Mods list and details card.
 
 To verify the checksum on Windows (PowerShell):
 
 ```powershell
-Get-FileHash .\gui-tween-0.1.0-beta.2-horizon-0b14f8a.hmod -Algorithm SHA256
+Get-FileHash .\gui-tween-0.1.0-horizon-0b14f8a.hmod -Algorithm SHA256
 ```
 
 ## 3. Installation Instructions
@@ -41,7 +41,7 @@ We recommend testing in a **fresh/separate game profile or instance** first.
 2. Place the matching `.hmod` into your instance's native mods folder (or install it from local file in Horizon Launcher's Mods page).
 3. Start the native build / launch the game (Horizon Launcher compiles native Rust mods once against the pinned Horizon build; this typically takes ~1–2 minutes on first install).
 4. Once in-game, open **Options -> Mods**:
-   - Confirm **GUI Tween `0.1.0-beta.2`** appears in the list with its purple `GUI TWEEN` icon.
+   - Confirm **GUI Tween `0.1.0`** appears in the list with its purple `GUI TWEEN` icon.
    - Select **GUI Tween** and click **Config** to inspect or change settings.
 
 ### Settings Tips

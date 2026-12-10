@@ -12,7 +12,7 @@
 
 ## Target Compatibility
 
-- **Mod version**: `0.1.0-beta.2`
+- **Mod version**: `0.1.0`
 - **Horizon versions**: `Nightly 2026-11-18` (`0b14f8a`) and `Nightly 2026-11-22` (`f1bb66f`), with a separate package for each exact build.
 - **Minecraft version**: `26.3`
 - **Mod API**: `0.2` (client-side native Rust mod)
@@ -28,13 +28,19 @@
 
 ## Downloads
 
-Download the `.hmod` for your exact Horizon nightly from [GitHub Releases](https://github.com/sivorytks/gui-tween-horizon/releases). Beta.2 is the current testing release. Selected alpha builds and Beta.1 are available as historical milestones.
+Download the `.hmod` for your exact Horizon nightly from [GitHub Releases](https://github.com/sivorytks/gui-tween-horizon/releases). Stable release `0.1.0` is available for the two tested Horizon Nightlies listed above. Earlier beta and alpha releases remain available as historical milestones.
 
-See [docs/CLOSED_BETA_TESTING.md](docs/CLOSED_BETA_TESTING.md) for installation instructions, package checksums, known limitations, and bug-reporting guidelines.
+See [docs/INSTALLATION.md](docs/INSTALLATION.md) for installation instructions, package checksums, known limitations, and bug-reporting guidelines.
+
+## Known limitations
+
+- Each package only loads on its exact Horizon Nightly commit; a different commit needs a separately built package.
+- Full visual parity with GUI Tween for Java 3.4.2 is not claimed. A few rendering details differ because Horizon exposes a different native UI and renderer.
+- Compatibility with third-party Horizon mods beyond the combinations listed in the installation guide has not been verified.
 
 ## Documentation
 
-- [docs/CLOSED_BETA_TESTING.md](docs/CLOSED_BETA_TESTING.md) — Tester guide (install, known limitations, bug reports)
+- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Installation, compatibility, known limitations, and bug reports
 - [docs/FEATURE_COVERAGE.md](docs/FEATURE_COVERAGE.md) — Feature parity & verification matrix
 - [docs/VISUAL_COMPARISON.md](docs/VISUAL_COMPARISON.md) — Timed visual comparison against Java GUI Tween 3.4.2
 - [docs/SDK_LIMITATIONS.md](docs/SDK_LIMITATIONS.md) — Horizon native SDK differences and constraints

@@ -1,4 +1,5 @@
 # Handoff: GUI Tween -> Horizon native Rust port
+> **Current release state (2026-12-10):** The stable release is being prepared from public `main` at `8b5c59b` on branch `release/0.1.0-stable`. Version metadata is synchronized to `0.1.0`; packages for official Nightlies `0b14f8a` and `f1bb66f` were built with official Launcher `0.2.108`, passed the Horizon package checker, and passed the existing 19-frame smoke scenario. Rust tests: 44/44. Release hashes and screenshots are recorded in `docs/PROGRESS.md` and `docs/INSTALLATION.md`. The separate local 11cd443 branch is not included. The Smooth Scrolling repository already has public stable releases `v0.1.0` and `v0.1.1`; do not recreate or move those tags. Continue with GitHub page metadata and publishing the prepared GUI Tween stable release; no additional mod testing or feature development is requested.
 
 Current development is on `0.1.0-beta.2`. See the beta.2 entry in [docs/PROGRESS.md](docs/PROGRESS.md) for current builds and verification, and [the tester guide](docs/CLOSED_BETA_TESTING.md) for installation and package checksums. The alpha.5 handoff below is historical.
 

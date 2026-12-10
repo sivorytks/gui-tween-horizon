@@ -1,4 +1,10 @@
 # Changelog
+## 0.1.0 (stable)
+
+- Promoted the beta.2 feature set to the first stable release.
+- Includes the categorized in-game settings screen, editable settings with reset controls, tooltips, and save/discard behavior.
+- Provides separate exact-build packages for Horizon Nightly `0b14f8a` (2026-11-18) and `f1bb66f` (2026-11-22).
+- Retains the documented compatibility limits and installation guidance.
 
 ## 0.1.0-beta.2 (closed beta)
 
