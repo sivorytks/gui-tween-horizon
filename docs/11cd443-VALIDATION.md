@@ -1,0 +1,14 @@
+# GUI Tween 0.1.0-beta.2 on Horizon Nightly 2026-12-06 (11cd443)
+
+Target: `nightly-2026-12-06-11cd443`, commit `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`, Minecraft 26.3, horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, Rust 1.99.1, Horizon Launcher 0.2.109-mirror.5 (SHA-256 of the Windows zip `bdead71eaa297e0fc0171f6f664e53801b562b13e689ce553e23c71bd02365a8`, checked against the release page and `SHA256SUMS`).
+The game, SDK and mod tools came from the launcher's signed catalogs on `dl.playhorizon.dev`; no signature or checksum check was disabled.
+
+## Source change
+
+One: `close_tick` now targets `horizon_client::game::Game<'_>::hud_layers_into`. In this build `hud_layers` exists only under `#[cfg(test)]`, so the build failed with `E_MIXIN_NOT_REPLACEABLE`. `hud_layers_into` has the same `size` argument and is the function the frame path calls. Nothing else changed.
+
+## Results (Windows x64, hidden standalone client, 960x540)
+
+- Native build: gui_tween alone built (launcher build 73 s) and loaded with 0 errors.`n- `cargo test --release --locked`: 44 passed.`n- In game: the repository smoke test (`tools/gt-regression.ps1`, 19 frames: windows, tooltips, pickup and sway, crafting output, item flight, close, hotbar, attack/use, xp, armor, lack, chat, boss bars, return to gameplay) passed on a survival fixture.`n- Combined with GUI Tween (one native build of both): built, loaded, 0 errors. Frame rate equals vanilla (59.8 vs 59.9 FPS, vsync bound); average CPU frame time is about 0.5 ms higher with both mods (1.35 vs 0.84 ms, 3 runs each, one client at a time).
+
+Not covered: other operating systems, shader packs, a real window on a display.

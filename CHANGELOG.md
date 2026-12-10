@@ -1,4 +1,10 @@
 # Changelog
+## 0.1.1
+
+- Added a package for Horizon Nightly 2026-12-06 (`11cd443`, commit `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`), the build the Horizon mod registry is pinned to.
+- The close-tick hook now targets `Game::hud_layers_into`: in that build `hud_layers` is `#[cfg(test)]`-only and the mixin engine rejects it (`E_MIXIN_NOT_REPLACEABLE`). No other source change.
+- Packages for Nightlies `0b14f8a` and `f1bb66f` stay available from the `0.1.0` release.
+
 ## 0.1.0 (stable)
 
 - Promoted the beta.2 feature set to the first stable release.

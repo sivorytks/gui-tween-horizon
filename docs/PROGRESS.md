@@ -1,5 +1,5 @@
 # Progress
-## 0.1.0 — stable release candidate preparation (2026-12-10)
+## 0.1.0 — stable release published (2026-12-10)
 
 - Work branch: `release/0.1.0-stable`, based on public `main` commit `8b5c59b` (beta.2 settings redesign). Kept the separate local `main` commit targeting unofficial `11cd443` untouched and out of this release.
 - Synchronized the crate, native crate, lockfile, and Horizon manifest versions to `0.1.0`; updated the README, installation guide, and changelog for the stable release.
@@ -7,7 +7,7 @@
 - Verification: Rust unit tests 44/44; official Launcher native compilation succeeded on both Nightlies; existing 19-frame smoke scenario passed on each. Screenshots are in `target/runs/release-010-0b14-release-smoke/visual` and `target/runs/release-010-f1bb-release-smoke/visual`.
 - The release task is focused on GitHub pages and release metadata; no new feature work or visual-parity audit was performed. Full visual parity with Java is still not claimed.
 - Public Smooth Scrolling tags `v0.1.0` and `v0.1.1` already exist; do not move or recreate them. `v0.1.1` is the current stable release.
-- Next: commit and fast-forward this branch to GUI Tween `main`, publish `v0.1.0` with both `.hmod` files and checksums, update the repository About topics/homepage, then report that Smooth Scrolling needs no duplicate release. Keep registry PR local if an authorized fork cannot be created.
+- Published [`v0.1.0`](https://github.com/sivorytks/gui-tween-horizon/releases/tag/v0.1.0) from source tag commit `c310b67ed9be4fd79e52f5c5dbb67749027b6c6f`, with both `.hmod` assets and checksums. GitHub About now has an accurate stable-release description, homepage, and topics. Smooth Scrolling `v0.1.1` is already public; no duplicate release was created.
 
 ## 0.1.0-beta.2 — Custom settings screen redesign (MIT clean-room)
 

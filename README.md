@@ -12,8 +12,8 @@
 
 ## Target Compatibility
 
-- **Mod version**: `0.1.0`
-- **Horizon versions**: `Nightly 2026-11-18` (`0b14f8a`) and `Nightly 2026-11-22` (`f1bb66f`), with a separate package for each exact build.
+- **Mod version**: `0.1.1`
+- **Horizon versions**: `Nightly 2026-11-18` (`0b14f8a`) `Nightly 2026-11-22` (`f1bb66f`) and `Nightly 2026-12-06` (`11cd443`), with a separate package for each exact build.
 - **Minecraft version**: `26.3`
 - **Mod API**: `0.2` (client-side native Rust mod)
 - **Visual & default settings reference**: GUI Tween `3.4.2` (pinned upstream source commit `574b43878f15dbc3f85ed7ce3f57a25b24c4a664`)
@@ -28,7 +28,7 @@
 
 ## Downloads
 
-Download the `.hmod` for your exact Horizon nightly from [GitHub Releases](https://github.com/sivorytks/gui-tween-horizon/releases). Stable release `0.1.0` is available for the two tested Horizon Nightlies listed above. Earlier beta and alpha releases remain available as historical milestones.
+Download the `.hmod` for your exact Horizon nightly from [GitHub Releases](https://github.com/sivorytks/gui-tween-horizon/releases). Release `0.1.1` adds the `11cd443` package; `0.1.0` has the `0b14f8a` and `f1bb66f` packages. Earlier beta and alpha releases remain available as historical milestones.
 
 See [docs/INSTALLATION.md](docs/INSTALLATION.md) for installation instructions, package checksums, known limitations, and bug-reporting guidelines.
 
