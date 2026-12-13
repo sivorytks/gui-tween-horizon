@@ -17,6 +17,7 @@ use horizon_client::{
     ui,
 };
 use std::cell::RefCell;
+use std::time::Instant;
 use winit::keyboard::KeyCode;
 
 const MOD_ID: &str = "gui_tween";
@@ -201,6 +202,8 @@ impl Layout {
 struct ScreenState {
     draft: Option<Draft>,
     scroll: ui::Scroll,
+    scroll_target: f32,
+    last_frame: Option<Instant>,
     dragging_slider: Option<usize>,
     icon_revision: Option<u64>,
     icon_rgba: Option<std::sync::Arc<[u8]>>,
@@ -226,6 +229,8 @@ fn is_active(game: &Game<'_>) -> bool {
 fn ensure_draft<'a>(state: &'a mut ScreenState, game: &Game<'_>) -> &'a mut Draft {
     state.draft.get_or_insert_with(|| {
         state.scroll = ui::Scroll::default();
+        state.scroll_target = 0.0;
+        state.last_frame = Some(Instant::now());
         state.dragging_slider = None;
         Draft::from_reader(|key| game.stored_setting(MOD_ID, key))
     })
@@ -235,6 +240,8 @@ fn clear_draft(state: &mut ScreenState) {
     state.draft = None;
     state.dragging_slider = None;
     state.scroll.release();
+    state.scroll_target = state.scroll.amount;
+    state.last_frame = None;
 }
 
 fn ensure_header_icon(state: &mut ScreenState, game: &mut Game<'_>) -> bool {
@@ -375,6 +382,25 @@ pub fn draw(game: &mut Game<'_>, batch: &mut HudBatch) -> Option<()> {
             let draft = ensure_draft(state, game);
             Layout::compute(batch.width, batch.height, draft)
         };
+        let max_scroll = (layout.content_h - (layout.list_bottom - layout.list_top)).max(0.0);
+        state.scroll_target = state.scroll_target.clamp(0.0, max_scroll);
+        let now = Instant::now();
+        let dt = state
+            .last_frame
+            .replace(now)
+            .map_or(0.0, |prev| now.saturating_duration_since(prev).as_secs_f32())
+            .min(0.1);
+        if state.scroll.held() {
+            state.scroll_target = state.scroll.amount.clamp(0.0, max_scroll);
+        } else if dt > 0.0 {
+            let retain = 0.5_f32.powf(dt * 20.0);
+            let diff = state.scroll.amount - state.scroll_target;
+            if diff.abs() < 0.15 {
+                state.scroll.amount = state.scroll_target;
+            } else {
+                state.scroll.amount = state.scroll_target + diff * retain;
+            }
+        }
         state
             .scroll
             .clamp(layout.list_top, layout.list_bottom, layout.content_h);
@@ -732,6 +758,7 @@ pub fn drag(game: &mut Game<'_>) -> Option<horizon_client::Result<()>> {
             state
                 .scroll
                 .drag(cursor.1, layout.list_top, layout.list_bottom, layout.content_h);
+            state.scroll_target = state.scroll.amount;
             return;
         }
         if let Some(index) = state.dragging_slider {
@@ -754,13 +781,12 @@ pub fn scroll(game: &mut Game<'_>, amount: f32) -> Option<horizon_client::Result
             let draft = ensure_draft(state, game);
             Layout::compute(w, h, draft)
         };
-        state.scroll.wheel(
-            amount,
-            SCROLL_RATE,
-            layout.list_top,
-            layout.list_bottom,
-            layout.content_h,
-        );
+        let max_scroll = (layout.content_h - (layout.list_bottom - layout.list_top)).max(0.0);
+        if state.scroll.held() {
+            state.scroll_target = state.scroll.amount.clamp(0.0, max_scroll);
+        } else {
+            state.scroll_target = (state.scroll_target - amount * SCROLL_RATE).clamp(0.0, max_scroll);
+        }
     });
 
     Some(Ok(()))
@@ -783,19 +809,18 @@ pub fn key(game: &mut Game<'_>, key: KeyCode) -> Option<horizon_client::Result<(
             let draft = ensure_draft(state, game);
             Layout::compute(w, h, draft)
         };
+        let max_scroll = (layout.content_h - (layout.list_bottom - layout.list_top)).max(0.0);
         let page_step = (layout.list_bottom - layout.list_top - ROW_H).max(ROW_H);
         match key {
-            KeyCode::ArrowDown => state.scroll.amount += ROW_H,
-            KeyCode::ArrowUp => state.scroll.amount -= ROW_H,
-            KeyCode::PageDown => state.scroll.amount += page_step,
-            KeyCode::PageUp => state.scroll.amount -= page_step,
-            KeyCode::Home => state.scroll.amount = 0.0,
-            KeyCode::End => state.scroll.amount = layout.content_h,
+            KeyCode::ArrowDown => state.scroll_target += ROW_H,
+            KeyCode::ArrowUp => state.scroll_target -= ROW_H,
+            KeyCode::PageDown => state.scroll_target += page_step,
+            KeyCode::PageUp => state.scroll_target -= page_step,
+            KeyCode::Home => state.scroll_target = 0.0,
+            KeyCode::End => state.scroll_target = max_scroll,
             _ => return,
         }
-        state
-            .scroll
-            .clamp(layout.list_top, layout.list_bottom, layout.content_h);
+        state.scroll_target = state.scroll_target.clamp(0.0, max_scroll);
     });
 
     Some(Ok(()))

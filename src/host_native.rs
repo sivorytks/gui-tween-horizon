@@ -14,6 +14,17 @@ const MOD_ID: &str = "gui_tween";
 /// Solid red in Horizon's `0xAABBGGRR` vertex format (upstream debug overlay `0xFFFF0000` ARGB).
 const DEBUG_RED: u32 = 0xff00_00ff;
 
+/// Yield slot-flight cancellation and duplicate flying-item draws when Inventory Dynamics is installed
+/// so `inventory_dynamics::slot_flight` always observes slots and flights are never drawn twice.
+fn inventory_dynamics_loaded() -> bool {
+    static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LOADED.get_or_init(|| {
+        mod_api::__private::loaded_mods()
+            .iter()
+            .any(|m| m.id() == "inventory_dynamics")
+    })
+}
+
 #[derive(Default)]
 struct Host {
     window: WindowState,
@@ -489,7 +500,7 @@ fn draw_debug_window(game: &Game<'_>, batch: &mut HudBatch) {
 fn draw_flights(game: &Game<'_>, batch: &mut HudBatch) {
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
-    if !animated || !s.enable || !s.items.move_item {
+    if !animated || !s.enable || !s.items.move_item || inventory_dynamics_loaded() {
         return;
     }
     let flights = ITEMS.with_borrow_mut(|i| {
@@ -1273,7 +1284,9 @@ pub fn slot_begin(
         if s.debug_window {
             i.debug_slots.push((slot, x, y));
         }
-        if let Some(fake) = i.motion.fake_item(slot) {
+        if !inventory_dynamics_loaded()
+            && let Some(fake) = i.motion.fake_item(slot)
+        {
             let fake_stack = fake.as_ref().map(|(kind, count)| ItemStack {
                 count: *count,
                 ..kind.clone()
