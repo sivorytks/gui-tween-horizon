@@ -148,6 +148,23 @@ impl Hotbar {
         })
     }
 
+    /// Resets transient animations after a long pause (e.g. menu/inventory) without forgetting
+    /// the already-selected slot, so returning to gameplay does not trigger a spurious zoom.
+    pub fn reset_transient(&mut self, slot: usize, has_item: bool) {
+        self.zooms.fill(None);
+        self.name_started = None;
+        self.lack_started = None;
+        self.attack = None;
+        self.using = None;
+        self.selected = Some(slot);
+        self.has_item = has_item;
+    }
+
+    /// Triggers the empty-hand lack shake directly (e.g. pressing drop `Q` with an empty hand).
+    pub fn trigger_lack(&mut self, now: f32) {
+        self.lack_started = Some(now);
+    }
+
     pub fn attack(&mut self, slot: usize) {
         let elapsed = self.attack.map_or(0.0, |(_, elapsed)| elapsed);
         self.attack = Some((slot, elapsed));
@@ -155,13 +172,11 @@ impl Hotbar {
 
     pub fn use_item(&mut self, slot: usize, pulse: bool) {
         self.using = Some(match self.using {
-            Some(active) => Use {
-                slot,
-                pulse,
+            Some(active) if active.slot == slot && active.pulse == pulse => Use {
                 queued: pulse,
                 ..active
             },
-            None => Use {
+            _ => Use {
                 slot,
                 ticks: 0.0,
                 pulse,
@@ -326,5 +341,33 @@ mod tests {
         let (scale, angle) = hud.item_motion(0, &cfg);
         assert!((scale - 1.4).abs() < 0.01);
         assert!((angle - 30.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn reset_transient_keeps_selection_and_avoids_spurious_zoom() {
+        let cfg = HudParams::default();
+        let mut hud = Hotbar::default();
+        hud.select(2, true, 0.0, false);
+        hud.advance_zoom(4.0, &cfg);
+        assert!(hud.zoom(2, &cfg) > 1.0);
+        hud.reset_transient(2, true);
+        assert_eq!(hud.zoom(2, &cfg), 1.0);
+        hud.select(2, true, 50.0, false);
+        hud.advance_zoom(2.0, &cfg);
+        assert_eq!(hud.zoom(2, &cfg), 1.0);
+    }
+
+    #[test]
+    fn trigger_lack_shakes_empty_hand_and_use_mode_switch_resets_ticks() {
+        let cfg = HudParams::default();
+        let mut hud = Hotbar::default();
+        hud.trigger_lack(10.0);
+        assert_ne!(hud.lack(11.0, &cfg), [0.0; 2]);
+        assert_eq!(hud.lack(18.0, &cfg), [0.0; 2]);
+        hud.use_item(0, true);
+        hud.advance(3.0, None);
+        hud.use_item(0, false);
+        hud.advance(0.5, Some((0, false)));
+        assert!(hud.item_motion(0, &cfg).0 > 1.0);
     }
 }

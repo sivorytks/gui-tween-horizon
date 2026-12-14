@@ -189,6 +189,8 @@ enum Anim {
     Pickup(f32),
     Quick(f32),
     Finish(f32),
+    /// Delayed arrival punch when an external mod (Inventory Dynamics) owns the slot-to-slot flight.
+    PendingFinish(f32),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -269,10 +271,28 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
         self.fake_items.get(&slot)
     }
 
-    /// Starts animations for classified changes.
+    /// Starts animations for classified changes (GUI Tween owns all flights).
     pub fn start(&mut self, changes: &[Change<K>], cfg: &ItemMotion) {
+        self.start_with_mode(changes, cfg, false, 0.0);
+    }
+
+    /// Starts animations for classified changes. When `yield_slot_flights` is true, slot-to-slot
+    /// flights (`QUICK_MOVE` and `SWAP`) are left to an external mod (Inventory Dynamics) while
+    /// `PICKUP_ALL` (double-click gather to cursor) stays with GUI Tween and `Finish` punches are
+    /// synchronized to `external_flight_ticks`.
+    pub fn start_with_mode(
+        &mut self,
+        changes: &[Change<K>],
+        cfg: &ItemMotion,
+        yield_slot_flights: bool,
+        external_flight_ticks: f32,
+    ) {
+        if yield_slot_flights {
+            self.clear_slot_flights();
+        }
         // Handle SWAP mid-flight rewind (upstream `ContainerItemTween.swapMoveTween`).
-        if cfg.move_item
+        if !yield_slot_flights
+            && cfg.move_item
             && !changes.is_empty()
             && changes
                 .iter()
@@ -324,6 +344,17 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
                     dest_before,
                     is_swap,
                 } if cfg.move_item => {
+                    if yield_slot_flights {
+                        if cfg.finish && !*is_swap && dest_before.is_some() {
+                            let anim = if external_flight_ticks > 0.0 {
+                                Anim::PendingFinish(external_flight_ticks)
+                            } else {
+                                Anim::Finish(0.0)
+                            };
+                            self.anims.insert(*to, anim);
+                        }
+                        continue;
+                    }
                     if *is_swap {
                         self.flights
                             .retain(|f| !(f.from_slot == *from && f.to_slot == Some(*to)));
@@ -354,9 +385,19 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
         }
     }
 
+    /// Drops slot-to-slot flights and fake items (e.g. when yielding to Inventory Dynamics),
+    /// while preserving cursor-bound `PICKUP_ALL` flights.
+    pub fn clear_slot_flights(&mut self) {
+        self.flights.retain(|f| f.to_slot.is_none());
+        self.fake_items.clear();
+    }
+
     fn cancel_arrivals_at(&mut self, slot: usize) {
         self.flights.retain(|f| f.arrival() != Some(slot));
         self.fake_items.remove(&slot);
+        if matches!(self.anims.get(&slot), Some(Anim::PendingFinish(_))) {
+            self.anims.remove(&slot);
+        }
     }
 
     /// Drops stale flights and fake items if the live container rolled back (e.g. high server latency
@@ -407,6 +448,15 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
             Anim::Finish(t) => {
                 *t += dt;
                 *t < cfg.finish_duration
+            }
+            Anim::PendingFinish(rem) => {
+                *rem -= dt;
+                if *rem <= 0.0 {
+                    *a = Anim::Finish((-*rem).min(cfg.finish_duration));
+                    cfg.finish_duration > 0.0
+                } else {
+                    true
+                }
             }
         });
         let mut finished = Vec::new();
@@ -498,6 +548,14 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
         }
     }
 
+    /// Whether `slot` currently has an active scale animation (`Pickup`, `Quick`, or `Finish`).
+    pub fn has_scale_anim(&self, slot: usize) -> bool {
+        matches!(
+            self.anims.get(&slot),
+            Some(Anim::Pickup(_) | Anim::Quick(_) | Anim::Finish(_))
+        )
+    }
+
     /// The transform for `slot`; `same_item` tells whether it holds the carried kind.
     pub fn fx(&self, slot: usize, same_item: bool, click_scale: f32, cfg: &ItemMotion) -> SlotFx {
         let mut fx = SlotFx::IDENTITY;
@@ -521,7 +579,7 @@ impl<K: Clone + PartialEq> SlotMotion<K> {
             Some(Anim::Finish(t)) => {
                 fx.scale = punch(cfg.finish_strength, 1, t / cfg.finish_duration.max(0.0001));
             }
-            None => {}
+            Some(Anim::PendingFinish(_)) | None => {}
         }
         if cfg.same_item && same_item {
             let t = self.same_tick - cfg.same_item_delay;
@@ -806,5 +864,65 @@ mod tests {
         cfg.move_item = false;
         s.advance(1.0, &cfg);
         assert!(s.is_idle());
+    }
+
+    #[test]
+    fn yielding_slot_flights_keeps_pickup_all_and_syncs_finish() {
+        let cfg = ItemMotion::default();
+        let mut s = SlotMotion::default();
+        // Yielding slot-to-slot flights: QUICK_MOVE onto existing stack yields flight + fake_item,
+        // but schedules Finish synchronized to external flight duration (2.8 ticks).
+        s.start_with_mode(
+            &[Change::Move {
+                from: 0,
+                to: 9,
+                stack: (1_u8, 10),
+                dest_before: Some((1, 5)),
+                is_swap: false,
+            }],
+            &cfg,
+            true,
+            2.8,
+        );
+        assert!(!s.has_flights());
+        assert_eq!(s.fake_item(9), None);
+        assert!(!s.has_scale_anim(9));
+        // Before arrival: no scale punch yet.
+        s.advance(2.0, &cfg);
+        assert!(!s.has_scale_anim(9));
+        // At/after external arrival (2.8t): Finish punch activates.
+        s.advance(1.0, &cfg);
+        assert!(s.has_scale_anim(9));
+        assert!(s.fx(9, false, 1.2, &cfg).scale != 1.0);
+
+        // SWAP yields flight without scheduling Finish.
+        s.start_with_mode(
+            &[Change::Move {
+                from: 1,
+                to: 2,
+                stack: (2_u8, 1),
+                dest_before: None,
+                is_swap: true,
+            }],
+            &cfg,
+            true,
+            2.8,
+        );
+        assert!(!s.has_flights());
+        assert!(!s.has_scale_anim(2));
+
+        // PICKUP_ALL (double-click gather to cursor) ALWAYS runs even when yielding slot flights!
+        s.start_with_mode(
+            &[Change::PickupAll {
+                from: 3,
+                stack: (1_u8, 16),
+            }],
+            &cfg,
+            true,
+            2.8,
+        );
+        assert!(s.has_flights());
+        let drawn = s.flying_items(&cfg, |_| Some((10.0, 20.0)), (100.0, 80.0));
+        assert_eq!(drawn.len(), 1);
     }
 }

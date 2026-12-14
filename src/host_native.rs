@@ -13,9 +13,9 @@ use winit::keyboard::KeyCode;
 const MOD_ID: &str = "gui_tween";
 /// Solid red in Horizon's `0xAABBGGRR` vertex format (upstream debug overlay `0xFFFF0000` ARGB).
 const DEBUG_RED: u32 = 0xff00_00ff;
+/// Inventory Dynamics `flight::tuning::TOTAL` (0.14 s) in 20 Hz game ticks.
+const INVENTORY_DYNAMICS_FLIGHT_TICKS: f32 = 2.8;
 
-/// Yield slot-flight cancellation and duplicate flying-item draws when Inventory Dynamics is installed
-/// so `inventory_dynamics::slot_flight` always observes slots and flights are never drawn twice.
 fn inventory_dynamics_loaded() -> bool {
     static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *LOADED.get_or_init(|| {
@@ -23,6 +23,110 @@ fn inventory_dynamics_loaded() -> bool {
             .iter()
             .any(|m| m.id() == "inventory_dynamics")
     })
+}
+
+fn smooth_scrolling_loaded() -> bool {
+    static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LOADED.get_or_init(|| {
+        mod_api::__private::loaded_mods()
+            .iter()
+            .any(|m| m.id() == "smooth_scrolling")
+    })
+}
+
+/// Live feature switches read from installed peer mods so GUI Tween yields only the specific
+/// animations that are actually active in those mods.
+#[derive(Clone, Copy, Default)]
+struct PeerState {
+    id_flight: bool,
+    id_tilt: bool,
+    ss_hotbar: bool,
+    ss_chat_arrival: bool,
+    ss_checked_at: Option<Instant>,
+    ss_mtime: Option<std::time::SystemTime>,
+    ss_initialized: bool,
+}
+
+thread_local! { static PEERS: RefCell<PeerState> = RefCell::new(PeerState::default()); }
+
+fn read_smooth_scrolling_flags(game: &Game<'_>) -> (bool, bool) {
+    let mut hotbar = game
+        .stored_setting("smooth_scrolling", "hotbar_smoothness_percent")
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(20.0);
+    let mut chat_open = game
+        .stored_setting("smooth_scrolling", "chat_opening_smoothness_percent")
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(50.0);
+    let path = Game::game_dir().join("config/smoothscroll.json");
+    if let Ok(source) = std::fs::read_to_string(&path)
+        && let Ok(root) = serde_json::from_str::<serde_json::Value>(source.trim_start_matches('\u{feff}'))
+    {
+        if let Some(v) = root["Hotbar"]["Smoothness"].as_f64() {
+            hotbar = v as f32;
+        }
+        if let Some(v) = root["Chat"]["Opening Smoothness"]
+            .as_f64()
+            .or_else(|| root["Chat"]["Opening Speed"].as_f64())
+        {
+            chat_open = v as f32;
+        }
+    }
+    (hotbar > 0.0, chat_open > 0.0)
+}
+
+fn refresh_peers(game: &Game<'_>, force_ss: bool) {
+    let id_loaded = inventory_dynamics_loaded();
+    let ss_loaded = smooth_scrolling_loaded();
+    if !id_loaded && !ss_loaded {
+        return;
+    }
+    PEERS.with_borrow_mut(|p| {
+        if id_loaded && (force_ss || matches!(game.screen, Screen::Inventory | Screen::Creative)) {
+            let flag = |key: &str| {
+                game.stored_setting("inventory_dynamics", key)
+                    .map_or(true, |v| v == "true")
+            };
+            let enabled = flag("enabled");
+            p.id_flight = enabled && flag("flight");
+            p.id_tilt = enabled && flag("swing");
+        }
+        if ss_loaded {
+            let now = Instant::now();
+            let poll = force_ss
+                || !p.ss_initialized
+                || p.ss_checked_at
+                    .is_none_or(|t| now.saturating_duration_since(t).as_secs_f32() >= 0.5);
+            if poll {
+                p.ss_checked_at = Some(now);
+                let path = Game::game_dir().join("config/smoothscroll.json");
+                let mtime = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+                if force_ss || !p.ss_initialized || mtime != p.ss_mtime {
+                    let (hotbar, chat_open) = read_smooth_scrolling_flags(game);
+                    p.ss_hotbar = hotbar;
+                    p.ss_chat_arrival = chat_open;
+                    p.ss_mtime = mtime;
+                    p.ss_initialized = true;
+                }
+            }
+        }
+    });
+}
+
+fn peer_id_flight() -> bool {
+    PEERS.with_borrow(|p| p.id_flight)
+}
+
+fn peer_id_tilt() -> bool {
+    PEERS.with_borrow(|p| p.id_tilt)
+}
+
+pub fn smooth_scrolling_hotbar() -> bool {
+    PEERS.with_borrow(|p| p.ss_hotbar)
+}
+
+pub fn smooth_scrolling_chat_arrival() -> bool {
+    PEERS.with_borrow(|p| p.ss_chat_arrival)
 }
 
 #[derive(Default)]
@@ -50,6 +154,7 @@ struct Host {
 struct Ghost {
     vertices: Vec<HudVertex>,
     blends: Vec<(std::ops::Range<u32>, Blend)>,
+    pictures: Vec<std::sync::Arc<horizon_client::hud::pictures::Picture>>,
     items: Vec<(usize, usize)>,
     size: [f32; 2],
 }
@@ -377,6 +482,10 @@ pub fn reload_settings(game: &Game<'_>) {
 }
 
 pub fn settings_changed(game: &mut Game<'_>, owner: &str, key: &str) {
+    if owner == "smooth_scrolling" || owner == "inventory_dynamics" {
+        refresh_peers(game, true);
+        return;
+    }
     if owner != MOD_ID {
         return;
     }
@@ -436,9 +545,19 @@ pub fn window_begin(game: &Game<'_>, batch: &HudBatch) {
         h.snap_start = (animated && s.enable && s.window_close).then_some(batch.vertices.len());
         h.snap_start.is_some() || h.cache.is_some_and(|frame| frame.alpha != 1.0)
     });
+    let creative_catalog_rect = if game.screen == Screen::Creative && !game.creative_inventory_open() {
+        let (ox, oy) = game.inventory_origin(batch);
+        Some([ox + 8.0, oy + 17.0, 9.0 * 18.0, 5.0 * 18.0])
+    } else {
+        None
+    };
     ITEMS.with_borrow_mut(|i| {
         i.capture_ranges = fade_items;
+        i.drawing_carried = false;
+        i.active_slot = None;
         i.slot_fx = None;
+        i.hover_seen_cursor = false;
+        i.creative_catalog_rect = creative_catalog_rect;
         i.flights_drawn = false;
         i.slot_dirty = false;
         i.slot_seen = 0;
@@ -452,7 +571,18 @@ pub fn window_end(game: &Game<'_>, batch: &mut HudBatch) {
     draw_flights(game, batch);
     flush_pending(batch);
     tooltip_end(batch);
-    ITEMS.with_borrow_mut(|i| i.capture_ranges = false);
+    ITEMS.with_borrow_mut(|i| {
+        i.capture_ranges = false;
+        i.drawing_carried = false;
+        i.active_slot = None;
+        // Cursor moved off all slots onto background: rewind any lingering hover tween.
+        if !i.hover_seen_cursor
+            && let Some(old) = i.hovered.take()
+            && let Some(tw) = i.hover.get_mut(&old)
+        {
+            tw.set_rewind(true);
+        }
+    });
     if let Some(start) = HOST.with_borrow_mut(|h| h.snap_start.take()) {
         record_ghost(batch, start);
     }
@@ -497,10 +627,12 @@ fn draw_debug_window(game: &Game<'_>, batch: &mut HudBatch) {
 
 /// Draws active flying item copies (`QUICK_MOVE`, `SWAP`, `PICKUP_ALL`) once per frame, scaled by
 /// `click_scale` when hover is enabled (mirroring upstream `renderMoveItem` -> `extractFloatingItem`).
+/// When Inventory Dynamics handles slot-to-slot flights, `i.motion` only holds cursor-bound `PICKUP_ALL`
+/// flights so both mods compose without duplicating flights or losing double-click gather.
 fn draw_flights(game: &Game<'_>, batch: &mut HudBatch) {
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
-    if !animated || !s.enable || !s.items.move_item || inventory_dynamics_loaded() {
+    if !animated || !s.enable || !s.items.move_item {
         return;
     }
     let flights = ITEMS.with_borrow_mut(|i| {
@@ -556,6 +688,11 @@ fn record_ghost(batch: &HudBatch, start: usize) {
                 let right = range.end.min(end as u32);
                 (left < right).then(|| (left - start as u32..right - start as u32, *blend))
             }));
+        // Keep decoded on-demand GUI pictures alive while the close animation plays.
+        g.pictures.clear();
+        if g.blends.iter().any(|(_, b)| matches!(b, Blend::Picture(_))) {
+            g.pictures.extend(batch.pictures.iter().cloned());
+        }
         g.size = [batch.width, batch.height];
         g.items.clear();
         ITEMS.with_borrow(|i| {
@@ -570,8 +707,16 @@ fn record_ghost(batch: &HudBatch, start: usize) {
 }
 
 /// After the real close, appends the snapshot in its close pose. Returns the pose and where it starts.
+/// Only renders over `Screen::Playing` so opening another screen (Pause, Options, Chat, or a mod
+/// screen such as Better Clouds / Inventory Dynamics) immediately clears the ghost.
 fn draw_ghost(game: &Game<'_>, batch: &mut HudBatch) -> Option<(Frame, usize)> {
-    if game.screen == Screen::Inventory || game.screen == Screen::Creative {
+    if game.screen != Screen::Playing {
+        if !matches!(game.screen, Screen::Inventory | Screen::Creative) {
+            HOST.with_borrow_mut(|h| {
+                h.window.clear_close();
+                h.ghost.pictures.clear();
+            });
+        }
         return None;
     }
     HOST.with_borrow_mut(|h| {
@@ -579,10 +724,14 @@ fn draw_ghost(game: &Game<'_>, batch: &mut HudBatch) -> Option<(Frame, usize)> {
             return None;
         }
         let s = settings::current();
-        let frame = h.window.ghost_frame(h.frame_t, &s)?;
+        let Some(frame) = h.window.ghost_frame(h.frame_t, &s) else {
+            h.ghost.pictures.clear();
+            return None;
+        };
         let g = &h.ghost;
         if g.vertices.is_empty() || g.size != [batch.width, batch.height] {
             h.window.clear_close();
+            h.ghost.pictures.clear();
             return None;
         }
         let start = batch.vertices.len();
@@ -593,6 +742,9 @@ fn draw_ghost(game: &Game<'_>, batch: &mut HudBatch) -> Option<(Frame, usize)> {
                 .iter()
                 .map(|(r, b)| (r.start + base..r.end + base, *b)),
         );
+        if !g.pictures.is_empty() {
+            batch.pictures.extend(g.pictures.iter().cloned());
+        }
         ITEMS.with_borrow_mut(|i| {
             i.item_ranges.clear();
             i.item_ranges
@@ -672,8 +824,19 @@ fn animate_window_vertices(
     }
 }
 
-/// Returns true to cancel the key: an Escape / inventory key on an animated screen starts the close animation.
+/// Returns true to cancel the key: an Escape / inventory key on an animated screen starts the close
+/// animation, and pressing Drop (`Q`) with an empty main hand triggers the HUD lack shake.
 pub fn close_key(game: &Game<'_>, key: KeyCode) -> bool {
+    if key == KeyCode::KeyQ
+        && game.screen == Screen::Playing
+        && game.player.is_some()
+        && !game.spectator()
+    {
+        if game.inventory.get(game.selected).and_then(|s| s.as_ref()).is_none() {
+            super::gui_tween_hud::trigger_lack();
+        }
+        return false;
+    }
     let closes = match key {
         KeyCode::Escape => true,
         KeyCode::KeyE => !(game.screen == Screen::Creative && game.creative_screen.tab().search),
@@ -702,6 +865,11 @@ pub fn close_tick(game: &mut Game<'_>) {
             load(game);
         }
     });
+    refresh_peers(game, false);
+    if game.player.is_none() {
+        super::gui_tween_hud::clear_world();
+        super::gui_tween_overlay::clear_world();
+    }
     let sig = container_sig(game);
     items_frame(sig, game.carried.as_ref(), game.cursor);
     frame_prepare(game);
@@ -759,6 +927,19 @@ enum OutputAnim {
     Add { elapsed: f32, duration: f32 },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum HoverKey {
+    Slot(usize),
+    CreativeCatalog(usize, usize),
+}
+
+#[derive(Clone, Copy)]
+struct SlotEffect {
+    output_scale: Option<f32>,
+    motion_scale: Option<f32>,
+    offset: (f32, f32),
+}
+
 impl OutputAnim {
     fn advance(&mut self, dt: f32) {
         match self {
@@ -766,6 +947,13 @@ impl OutputAnim {
             Self::Add { elapsed, duration } => {
                 *elapsed = (*elapsed + dt).min(*duration);
             }
+        }
+    }
+
+    fn finished(self) -> bool {
+        match self {
+            Self::Create(tw) => tw.finished(),
+            Self::Add { elapsed, duration } => duration <= 0.0 || elapsed >= duration,
         }
     }
 
@@ -787,19 +975,26 @@ impl OutputAnim {
 struct Items {
     last_t: Option<f64>,
     dt: f32,
-    tip: Option<(ItemStack, f64)>,
+    /// When the current continuous tooltip run began (only reset after a frame with no tooltip,
+    /// matching upstream `lastHoverSlot == null || !lastHoverSlot.hasItem()`).
+    tip_began: Option<f64>,
     tip_seen: bool,
     tip_start: Option<usize>,
-    hover: HashMap<(i32, i32), Tween>,
-    hovered: Option<(i32, i32)>,
+    hover: HashMap<HoverKey, Tween>,
+    hovered: Option<HoverKey>,
+    hover_seen_cursor: bool,
     pending: Option<Pending>,
     cur: Option<Pending>,
     drag: DragTween,
     carried_seen: bool,
+    drawing_carried: bool,
     click_start: Option<f64>,
     outputs: HashMap<usize, (ItemStack, OutputAnim, bool)>,
-    /// Transform of the next slot model at (x, y): output bounce, finish/pickup/quick pulse, same-item shake.
-    slot_fx: Option<(f32, f32, SlotFx)>,
+    /// Currently active `draw_slot_item` call: `(slot, x, y, drag_preview)`.
+    active_slot: Option<(usize, f32, f32, bool)>,
+    /// Per-slot effects computed in `slot_begin` for priority combination in `item_begin`.
+    slot_fx: Option<(usize, SlotEffect)>,
+    creative_catalog_rect: Option<[f32; 4]>,
     motion: SlotMotion<ItemStack>,
     slot_now: HashMap<usize, Option<(ItemStack, u32)>>,
     slot_prev: HashMap<usize, Option<(ItemStack, u32)>>,
@@ -828,9 +1023,10 @@ thread_local! { static ITEMS: RefCell<Items> = RefCell::new(Items::default()); }
 /// Per frame (called from `close_tick`, at the start of the frame's layers).
 fn items_frame(sig: Option<ContainerSig>, carried: Option<&ItemStack>, cursor: (f32, f32)) {
     let t = HOST.with_borrow_mut(now);
+    let yield_flights = peer_id_flight();
     ITEMS.with_borrow_mut(|i| {
         if !i.tip_seen {
-            i.tip = None;
+            i.tip_began = None;
         }
         i.tip_seen = false;
         if !i.carried_seen {
@@ -845,7 +1041,7 @@ fn items_frame(sig: Option<ContainerSig>, carried: Option<&ItemStack>, cursor: (
             for tw in i.hover.values_mut() {
                 tw.advance(dt);
             }
-            i.hover.retain(|_, tw| !(tw.finished() && tw.to == 1.0));
+            i.hover.retain(|_, tw| !(tw.is_rewinding() && tw.finished()));
         }
         if !i.outputs.is_empty() {
             i.outputs
@@ -861,7 +1057,10 @@ fn items_frame(sig: Option<ContainerSig>, carried: Option<&ItemStack>, cursor: (
             i.carried_changed_at = Some(t);
         }
         let recent = i.carried_changed_at.is_some_and(|at| t - at < 0.3);
-        // Reset container motion/hover state immediately when closing or switching containers
+        if yield_flights {
+            i.motion.clear_slot_flights();
+        }
+        // Reset container motion/hover/click state immediately when closing or switching containers
         // (even when the new container has the exact same slot count, e.g. chest -> chest or anvil -> grindstone).
         if sig != i.container_sig {
             i.container_sig = sig;
@@ -872,6 +1071,12 @@ fn items_frame(sig: Option<ContainerSig>, carried: Option<&ItemStack>, cursor: (
             i.slot_seen = 0;
             i.hover.clear();
             i.hovered = None;
+            i.hover_seen_cursor = false;
+            i.active_slot = None;
+            i.slot_fx = None;
+            i.creative_catalog_rect = None;
+            i.click_start = None;
+            i.drag.stop();
             i.outputs.clear();
             i.motion.clear();
             i.carried_at_slots = carried.clone();
@@ -891,17 +1096,22 @@ fn items_frame(sig: Option<ContainerSig>, carried: Option<&ItemStack>, cursor: (
                         for c in &changes {
                             if let Change::Pickup(slot) = *c
                                 && let Some(&(sx, sy)) = i.slot_pos.get(&slot)
-                                && cursor.0 >= sx
-                                && cursor.0 < sx + 16.0
-                                && cursor.1 >= sy
-                                && cursor.1 < sy + 16.0
+                                && cursor.0 >= sx - 1.0
+                                && cursor.0 < sx + 17.0
+                                && cursor.1 >= sy - 1.0
+                                && cursor.1 < sy + 17.0
                             {
-                                let key = (sx as i32, sy as i32);
+                                let key = HoverKey::Slot(slot);
                                 i.hover.remove(&key);
                                 i.hovered = Some(key);
                             }
                         }
-                        i.motion.start(&changes, &s.items);
+                        i.motion.start_with_mode(
+                            &changes,
+                            &s.items,
+                            yield_flights,
+                            INVENTORY_DYNAMICS_FLIGHT_TICKS,
+                        );
                         i.carried_at_slots = carried.clone();
                     } else if !recent {
                         i.carried_at_slots = carried.clone();
@@ -942,9 +1152,10 @@ fn items_frame(sig: Option<ContainerSig>, carried: Option<&ItemStack>, cursor: (
     });
 }
 
-pub fn tooltip_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack) {
+pub fn tooltip_begin(game: &Game<'_>, batch: &mut HudBatch, _stack: &ItemStack) {
     draw_flights(game, batch);
     flush_pending(batch);
+    slot_end();
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
     if !animated || !s.enable || !s.tooltip {
@@ -953,8 +1164,8 @@ pub fn tooltip_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack) {
     let t = HOST.with_borrow_mut(now);
     ITEMS.with_borrow_mut(|i| {
         i.tip_seen = true;
-        if i.tip.as_ref().is_none_or(|(s, _)| s != stack) {
-            i.tip = Some((stack.clone(), t));
+        if i.tip_began.is_none() {
+            i.tip_began = Some(t);
         }
         i.tip_start = Some(batch.vertices.len());
     });
@@ -986,7 +1197,7 @@ fn map_scissor(
 
 fn tooltip_end(batch: &mut HudBatch) {
     let Some((start, began)) =
-        ITEMS.with_borrow_mut(|i| Some((i.tip_start.take()?, i.tip.as_ref()?.1)))
+        ITEMS.with_borrow_mut(|i| Some((i.tip_start.take()?, i.tip_began?)))
     else {
         return;
     };
@@ -1083,6 +1294,54 @@ pub fn flush_pending(batch: &mut HudBatch) {
 
 // ---- Item hover / carried item / output slots -------------------------------
 
+pub fn carried_begin() {
+    ITEMS.with_borrow_mut(|i| {
+        i.drawing_carried = true;
+        i.active_slot = None;
+        i.slot_fx = None;
+    });
+}
+
+pub fn carried_end() {
+    ITEMS.with_borrow_mut(|i| i.drawing_carried = false);
+}
+
+fn slot_end() {
+    ITEMS.with_borrow_mut(|i| {
+        i.active_slot = None;
+        i.slot_fx = None;
+    });
+}
+
+/// Upstream `extractSlotHighlightFront`: hides the front slot highlight when hover zoom is active.
+pub fn slot_highlight_cancel(game: &Game<'_>, front: bool) -> bool {
+    if !front {
+        return false;
+    }
+    let s = settings::current();
+    s.enable && s.hover && is_animated(game.screen)
+}
+
+fn creative_catalog_key(game: &Game<'_>, batch: &HudBatch, x: f32, y: f32) -> Option<HoverKey> {
+    if game.screen != Screen::Creative || game.creative_inventory_open() {
+        return None;
+    }
+    let (ox, oy) = game.inventory_origin(batch);
+    let col = ((x - (ox + 9.0)) / 18.0).round() as isize;
+    let row = ((y - (oy + 18.0)) / 18.0).round() as isize;
+    if !(0..9).contains(&col) || !(0..5).contains(&row) {
+        return None;
+    }
+    let gx = ox + 9.0 + col as f32 * 18.0;
+    let gy = oy + 18.0 + row as f32 * 18.0;
+    if (x - gx).abs() >= 1.0 || (y - gy).abs() >= 1.0 {
+        return None;
+    }
+    let first = game.creative_screen.first_row(&game.pack.names);
+    let idx = (first + row as usize) * 9 + col as usize;
+    Some(HoverKey::CreativeCatalog(game.creative_screen.selected, idx))
+}
+
 pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f32, y: f32) {
     flush_pending(batch);
     let model_start = batch.vertices.len();
@@ -1102,11 +1361,11 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
         }
         return;
     }
-    let drawing_flight = ITEMS.with_borrow_mut(|i| {
+    let (drawing_flight, drawing_carried, active_slot) = ITEMS.with_borrow_mut(|i| {
         if i.capture_ranges {
             i.item_start = Some(model_start);
         }
-        i.drawing_flight
+        (i.drawing_flight, i.drawing_carried, i.active_slot)
     });
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
@@ -1133,11 +1392,10 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
         }
         return;
     }
-    let (cx, cy) = game.cursor;
-    let carried =
-        game.carried.is_some() && (cx - 8.0 - x).abs() < 0.01 && (cy - 8.0 - y).abs() < 0.01;
-    if carried {
-        // `renderFloatingItemBefore`: hover enable gates the 1.2x scale, a click pulses it, dragging sways it.
+    if drawing_carried {
+        // `renderFloatingItemBefore`: hover enable gates the 1.2x scale, a click pulses it,
+        // dragging sways it unless Inventory Dynamics' pendulum swing is active.
+        let yield_drag = peer_id_tilt();
         ITEMS.with_borrow_mut(|i| {
             i.carried_seen = true;
             let mut scale = if s.hover { s.click_scale } else { 1.0 };
@@ -1153,15 +1411,17 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
                 }
             }
             let mut angle = 0.0;
-            if s.drag {
+            if s.drag && !yield_drag {
                 i.drag.set_pos(x);
                 if i.drag.is_running() {
                     let dt = i.dt;
                     i.drag.update(dt, s.drag_params);
                     angle = i.drag.angle();
                 }
+            } else {
+                i.drag.stop();
             }
-            if scale != 1.0 || angle != 0.0 {
+            if (scale - 1.0).abs() > 1e-4 || angle != 0.0 {
                 i.cur = Some(Pending {
                     start,
                     centre,
@@ -1175,37 +1435,70 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
         });
         return;
     }
-    let over = s.hover && cx >= x && cx < x + 16.0 && cy >= y && cy < y + 16.0;
-    let key = (x as i32, y as i32);
-    ITEMS.with_borrow_mut(|i| {
-        if over && i.hovered != Some(key) {
-            if let Some(old) = i.hovered.and_then(|k| i.hover.get_mut(&k)) {
-                old.retarget(1.0, s.hover_duration, s.hover_ease);
-            }
-            i.hovered = Some(key);
-            i.hover
-                .entry(key)
-                .or_insert_with(|| Tween::settled(1.0))
-                .retarget(s.hover_scale, s.hover_duration, s.hover_ease);
+    // Determine whether this draw belongs to an active container slot or a Creative catalog cell.
+    // Ignore unrelated draws (e.g. Creative tab icons, bundle tooltips, or Inventory Dynamics' flying item).
+    let (key, drag_preview, slot_id) = if let Some((slot, sx, sy, preview)) = active_slot {
+        if (x - sx).abs() >= 0.01 || (y - sy).abs() >= 0.01 {
+            return;
         }
-        if !over && i.hovered == Some(key) {
+        (HoverKey::Slot(slot), preview, Some(slot))
+    } else if let Some(k) = creative_catalog_key(game, batch, x, y) {
+        (k, false, None)
+    } else {
+        return;
+    };
+    let (cx, cy) = game.cursor;
+    let over = s.hover
+        && cx >= x - 1.0
+        && cx < x + 17.0
+        && cy >= y - 1.0
+        && cy < y + 17.0;
+    ITEMS.with_borrow_mut(|i| {
+        if over {
+            i.hover_seen_cursor = true;
+            if i.hovered != Some(key) {
+                if let Some(old) = i.hovered.and_then(|k| i.hover.get_mut(&k)) {
+                    old.set_rewind(true);
+                }
+                i.hovered = Some(key);
+                let tw = i
+                    .hover
+                    .entry(key)
+                    .or_insert_with(|| Tween::new(1.0, s.hover_scale, s.hover_duration, s.hover_ease));
+                tw.sync_params(s.hover_scale, s.hover_duration, s.hover_ease);
+                tw.set_rewind(false);
+            }
+        } else if i.hovered == Some(key) {
             if let Some(tw) = i.hover.get_mut(&key) {
-                tw.retarget(1.0, s.hover_duration, s.hover_ease);
+                tw.set_rewind(true);
             }
             i.hovered = None;
         }
-        let fx = i
-            .slot_fx
-            .take()
-            .filter(|&(sx, sy, _)| sx == x && sy == y)
-            .map_or(SlotFx::IDENTITY, |(_, _, f)| f);
-        let hover = i
-            .hover
-            .get(&key)
-            .filter(|_| s.hover)
-            .map_or(1.0, Tween::value);
-        let scale = hover * fx.scale;
-        if (scale - 1.0).abs() > 1e-4 || fx.offset != (0.0, 0.0) {
+        let effect = slot_id
+            .and_then(|sid| i.slot_fx.filter(|&(s, _)| s == sid).map(|(_, e)| e))
+            .unwrap_or(SlotEffect {
+                output_scale: None,
+                motion_scale: None,
+                offset: (0.0, 0.0),
+            });
+        // Upstream priority overwrite (`AbstractContainerScreenMixin`):
+        // output -> hover -> quick / pickup / finish -> live quick-craft preview.
+        let mut scale = 1.0;
+        if let Some(out_s) = effect.output_scale {
+            scale = out_s;
+        }
+        if s.hover
+            && let Some(tw) = i.hover.get(&key)
+        {
+            scale = tw.value();
+        }
+        if let Some(m_s) = effect.motion_scale {
+            scale = m_s;
+        }
+        if drag_preview && s.items.quick {
+            scale = s.click_scale;
+        }
+        if (scale - 1.0).abs() > 1e-4 || effect.offset != (0.0, 0.0) {
             i.cur = Some(Pending {
                 start,
                 centre,
@@ -1213,7 +1506,7 @@ pub fn item_begin(game: &Game<'_>, batch: &mut HudBatch, stack: &ItemStack, x: f
                 angle: 0.0,
                 text_only: false,
                 decoration: None,
-                offset: fx.offset,
+                offset: effect.offset,
             });
         }
     });
@@ -1257,15 +1550,19 @@ pub fn slot_begin(
     stack: &Option<ItemStack>,
     x: f32,
     y: f32,
+    drag_preview: bool,
 ) -> bool {
     log_slot(slot, x, y);
     let s = settings::current();
     let animated = HOST.with_borrow_mut(|h| animate_key(h, game).is_some());
+    let yield_flights = peer_id_flight();
     let fake_draw: Option<Option<ItemStack>> = ITEMS.with_borrow_mut(|i| {
+        i.active_slot = None;
         i.slot_fx = None;
         if !animated || !s.enable {
             return None;
         }
+        i.active_slot = Some((slot, x, y, drag_preview));
         i.slot_seen += 1;
         if !i.slot_dirty {
             let unchanged = i
@@ -1284,7 +1581,7 @@ pub fn slot_begin(
         if s.debug_window {
             i.debug_slots.push((slot, x, y));
         }
-        if !inventory_dynamics_loaded()
+        if !yield_flights
             && let Some(fake) = i.motion.fake_item(slot)
         {
             let fake_stack = fake.as_ref().map(|(kind, count)| ItemStack {
@@ -1297,21 +1594,38 @@ pub fn slot_begin(
                     .as_ref()
                     .is_some_and(|(k, _)| same_kind(k, fs));
                 let m = i.motion.fx(slot, same, s.click_scale, &s.items);
-                if m != SlotFx::IDENTITY {
-                    i.slot_fx = Some((x, y, m));
+                let motion_scale = i.motion.has_scale_anim(slot).then_some(m.scale);
+                if motion_scale.is_some() || m.offset != (0.0, 0.0) {
+                    i.slot_fx = Some((
+                        slot,
+                        SlotEffect {
+                            output_scale: None,
+                            motion_scale,
+                            offset: m.offset,
+                        },
+                    ));
                 }
             }
             return Some(fake_stack);
+        }
+        if drag_preview {
+            return None;
         }
         let Some(stack) = stack else {
             // Upstream keys the hover tween on the slot and drops it when the slot renders empty: a stack placed
             // under a still pointer is not enlarged until the pointer leaves the slot and comes back.
             let (cx, cy) = game.cursor;
-            if s.hover && cx >= x && cx < x + 16.0 && cy >= y && cy < y + 16.0 {
-                let key = (x as i32, y as i32);
+            if s.hover
+                && cx >= x - 1.0
+                && cx < x + 17.0
+                && cy >= y - 1.0
+                && cy < y + 17.0
+            {
+                let key = HoverKey::Slot(slot);
+                i.hover_seen_cursor = true;
                 if i.hovered != Some(key) {
                     if let Some(old) = i.hovered.and_then(|k| i.hover.get_mut(&k)) {
-                        old.retarget(1.0, s.hover_duration, s.hover_ease);
+                        old.set_rewind(true);
                     }
                 }
                 i.hover.remove(&key);
@@ -1319,7 +1633,7 @@ pub fn slot_begin(
             }
             return None;
         };
-        let mut fx = SlotFx::IDENTITY;
+        let mut output_scale = None;
         if s.output && is_output_slot(game, slot) {
             use std::collections::hash_map::Entry;
             let create = || OutputAnim::Create(Tween::new(0.0, 1.0, s.output_duration, s.output_ease));
@@ -1341,17 +1655,25 @@ pub fn slot_begin(
                 }
                 Entry::Vacant(e) => e.insert((stack.clone(), create(), true)).1,
             };
-            fx.scale = anim.scale();
+            if !anim.finished() {
+                output_scale = Some(anim.scale());
+            }
         }
         let same = i
             .carried_prev
             .as_ref()
             .is_some_and(|(k, _)| same_kind(k, stack));
         let m = i.motion.fx(slot, same, s.click_scale, &s.items);
-        fx.scale *= m.scale;
-        fx.offset = m.offset;
-        if fx != SlotFx::IDENTITY {
-            i.slot_fx = Some((x, y, fx));
+        let motion_scale = i.motion.has_scale_anim(slot).then_some(m.scale);
+        if output_scale.is_some() || motion_scale.is_some() || m.offset != (0.0, 0.0) {
+            i.slot_fx = Some((
+                slot,
+                SlotEffect {
+                    output_scale,
+                    motion_scale,
+                    offset: m.offset,
+                },
+            ));
         }
         None
     });
@@ -1359,6 +1681,7 @@ pub fn slot_begin(
         if let Some(fs) = fake_stack {
             game.draw_item(batch, &fs, x, y);
         }
+        slot_end();
         return true;
     }
     false
@@ -1432,6 +1755,8 @@ pub fn event_begin(game: &mut Game<'_>, event: &WindowEvent) {
         HOST.with_borrow_mut(|h| h.shift = (0.0, 0.0));
         return;
     }
+    let cur = HOST.with_borrow(|h| h.desired);
+    set_shift(game, cur);
     if matches!(
         event,
         WindowEvent::MouseInput {
@@ -1442,14 +1767,22 @@ pub fn event_begin(game: &mut Game<'_>, event: &WindowEvent) {
         let t = HOST.with_borrow_mut(now);
         let animated = HOST.with_borrow(|h| h.animated);
         if animated {
+            let (cx, cy) = game.cursor;
             ITEMS.with_borrow_mut(|i| {
-                i.click_start = Some(t);
-                i.drag.stop(); // `restClickTime`: a click restarts the sway
+                let over_slot = i.slot_pos.values().any(|&(sx, sy)| {
+                    cx >= sx - 1.0 && cx < sx + 17.0 && cy >= sy - 1.0 && cy < sy + 17.0
+                }) || i.creative_catalog_rect.is_some_and(|[rx, ry, rw, rh]| {
+                    cx >= rx && cx < rx + rw && cy >= ry && cy < ry + rh
+                });
+                if over_slot {
+                    i.click_start = Some(t);
+                    i.drag.stop(); // `restClickTime`: a click restarts the sway
+                } else {
+                    i.click_start = None;
+                }
             });
         }
     }
-    let cur = HOST.with_borrow(|h| h.desired);
-    set_shift(game, cur);
 }
 
 /// Development aid: `GUI_TWEEN_LOG_SLOTS=<file>` records every (slot, x, y) once, to map station output slots.

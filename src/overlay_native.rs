@@ -12,19 +12,10 @@ use horizon_client::{
     hud_layout::{self, GuiDraw},
     hud_overlays::{self, BossBar, BossBarPlace},
 };
-use std::{cell::RefCell, ops::Range, sync::OnceLock};
-
-fn smooth_scrolling() -> bool {
-    static LOADED: OnceLock<bool> = OnceLock::new();
-    *LOADED.get_or_init(|| {
-        mod_api::__private::loaded_mods()
-            .iter()
-            .any(|m| m.id() == "smooth_scrolling")
-    })
-}
+use std::{cell::RefCell, ops::Range};
 
 fn fade(v: &mut HudVertex, factor: f32) {
-    let a = ((v.color >> 24) as f32 * factor) as u32;
+    let a = (((v.color >> 24) & 0xff) as f32 * factor.clamp(0.0, 1.0)) as u32;
     v.color = (v.color & 0x00ff_ffff) | (a << 24);
 }
 
@@ -39,6 +30,8 @@ struct Chat {
     arrival: f32,
     message: Option<String>,
     render: Option<MessageFrame>,
+    /// Original `game.ui.chat.smooth` value saved before GUI Tween overrides it.
+    saved_chat_smooth: Option<bool>,
 }
 
 struct MessageFrame {
@@ -136,14 +129,22 @@ pub fn close_chat(game: &Game<'_>, reason: ChatExit) {
 
 pub fn message_begin(game: &mut Game<'_>, batch: &HudBatch, offset: [f32; 2]) {
     let s = settings::current();
-    if !s.enable || !s.overlay.chat_message || smooth_scrolling() {
+    let active = s.enable && s.overlay.chat_message && !gui_tween_host::smooth_scrolling_chat_arrival();
+    if !active {
+        CHAT.with_borrow_mut(|state| {
+            if let Some(orig) = state.saved_chat_smooth.take() {
+                game.ui.chat.smooth = orig;
+            }
+        });
         return;
     }
     let now = gui_tween_host::hud_ticks();
     let chat = &mut game.ui.chat;
-    // The latest row uses GUI Tween's motion even when Horizon's chat extra is enabled.
-    chat.smooth = false;
+    // The latest row uses GUI Tween's motion even when Horizon's chat extra is enabled;
+    // remember the original value so turning `chat_message` off restores it.
     CHAT.with_borrow_mut(|state| {
+        state.saved_chat_smooth.get_or_insert(chat.smooth);
+        chat.smooth = false;
         if state.received != chat.received {
             state.received = chat.received;
             state.arrival = now;
@@ -242,6 +243,16 @@ struct TrackedBar {
 }
 thread_local! { static BARS: RefCell<Vec<TrackedBar>> = const { RefCell::new(Vec::new()) }; }
 
+pub fn clear_world() {
+    BARS.with_borrow_mut(Vec::clear);
+    CHAT.with_borrow_mut(|chat| {
+        chat.close = None;
+        chat.render = None;
+        chat.snapshot.clear();
+        chat.blends.clear();
+    });
+}
+
 fn boss_pose(entry: &TrackedBar, now: f32, s: OverlaySettings) -> (f32, f32, [f32; 2]) {
     let (scale, alpha) = if let Some(removed) = entry.removed {
         (
@@ -293,7 +304,10 @@ fn boss_pose(entry: &TrackedBar, now: f32, s: OverlaySettings) -> (f32, f32, [f3
 pub fn draw_boss_bars(game: &Game<'_>, batch: &mut HudBatch) -> bool {
     use crate::game::api_values::TryIntoApi;
     let s = settings::current();
-    if !s.enable || !(s.overlay.boss_show || s.overlay.boss_hide || s.overlay.boss_shake) {
+    if game.player.is_none()
+        || !s.enable
+        || !(s.overlay.boss_show || s.overlay.boss_hide || s.overlay.boss_shake)
+    {
         BARS.with_borrow_mut(Vec::clear);
         return false;
     }

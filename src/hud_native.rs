@@ -33,10 +33,22 @@ struct Hud {
     last_tick: Option<f32>,
     layer_start: Option<usize>,
     drawing_hotbar: bool,
-    smooth_scrolling: Option<bool>,
 }
 
 thread_local! { static HUD: RefCell<Hud> = RefCell::new(Hud::default()); }
+
+pub fn clear_world() {
+    HUD.with_borrow_mut(|hud| *hud = Hud::default());
+}
+
+pub fn trigger_lack() {
+    let s = settings::current();
+    if !s.enable || !s.hud_lack {
+        return;
+    }
+    let now = gui_tween_host::hud_ticks();
+    HUD.with_borrow_mut(|hud| hud.hotbar.trigger_lack(now));
+}
 
 fn stack_at<'a>(game: &'a Game<'_>, slot: usize) -> Option<&'a ItemStack> {
     if slot == 9 {
@@ -107,12 +119,16 @@ pub fn begin(game: &Game<'_>, layer: &str, batch: &HudBatch, canceled: bool) {
         match layer {
             HOTBAR => {
                 let elapsed = hud.last_tick.replace(now).map_or(0.0, |then| now - then);
-                if elapsed > 10.0 {
-                    hud.hotbar = Hotbar::default();
-                    hud.selected = None;
-                }
                 let selected = game.selected;
                 let target = selected as f32 * 20.0;
+                let has_item = stack_at(game, selected).is_some();
+                if elapsed > 10.0 {
+                    hud.hotbar.reset_transient(selected, has_item);
+                    hud.selected = Some(selected);
+                    hud.selection_x = target;
+                    hud.scroll_dir = 0;
+                    hud.wheel = None;
+                }
                 match hud.selected.replace(selected) {
                     None => hud.selection_x = target,
                     Some(old) if old != selected => {
@@ -124,10 +140,12 @@ pub fn begin(game: &Game<'_>, layer: &str, batch: &HudBatch, canceled: bool) {
                     }
                     _ => {}
                 }
-                hud.hotbar.advance_zoom(elapsed, &s.hud);
-                hud.hotbar.select(
-                    selected, stack_at(game, selected).is_some(), now, s.hud_zoom_rewind,
-                );
+                let smooth = gui_tween_host::smooth_scrolling_hotbar();
+                let zoom_paused = !smooth && s.hud_selector && hud.scroll_dir != 0;
+                if !zoom_paused {
+                    hud.hotbar.advance_zoom(elapsed, &s.hud);
+                }
+                hud.hotbar.select(selected, has_item, now, s.hud_zoom_rewind);
                 let using_slot = game.using.and_then(|(slot, _)| {
                     let slot = if slot == usize::MAX || slot == 40 {
                         9
@@ -137,13 +155,9 @@ pub fn begin(game: &Game<'_>, layer: &str, batch: &HudBatch, canceled: bool) {
                     stack_at(game, slot).map(|stack| (slot, pulse_item(game, stack)))
                 });
                 hud.hotbar.advance(elapsed.clamp(0.0, 2.0), using_slot);
-                let smooth = *hud.smooth_scrolling.get_or_insert_with(|| {
-                    mod_api::__private::loaded_mods()
-                        .iter()
-                        .any(|m| m.id() == "smooth_scrolling")
-                });
                 if smooth || !s.hud_selector {
                     hud.selection_x = target;
+                    hud.scroll_dir = 0;
                 } else {
                     let distance = target - hud.selection_x;
                     let turn = match hud.scroll_dir {
@@ -214,7 +228,7 @@ pub fn end(game: &Game<'_>, layer: &str, batch: &mut HudBatch) {
                 } else {
                     [0.0; 2]
                 };
-                let smooth = hud.smooth_scrolling == Some(true);
+                let smooth = gui_tween_host::smooth_scrolling_hotbar();
                 if smooth && shake != [0.0; 2] {
                     shake_smooth_selector(game, batch, start, shake);
                 } else if !smooth && (s.hud_selector || shake != [0.0; 2]) {
@@ -230,9 +244,10 @@ pub fn end(game: &Game<'_>, layer: &str, batch: &mut HudBatch) {
             }
             ITEM_NAME if s.hud_name => {
                 let (dy, alpha) = hud.hotbar.name(now, &s.hud);
+                let factor = alpha.clamp(0.0, 1.0);
                 for v in &mut batch.vertices[start..] {
                     v.pos[1] += dy;
-                    let opacity = ((v.color >> 24) as f32 * alpha) as u32;
+                    let opacity = (((v.color >> 24) & 0xff) as f32 * factor) as u32;
                     v.color = (v.color & 0x00ff_ffff) | (opacity << 24);
                 }
             }
@@ -453,7 +468,7 @@ fn armor(
                 scale_vertex(v, [x + 4.5, y + 4.5], scale);
             }
         } else if new < old {
-            let previous = (old - ((x - left) / 8.0) as i32 * 2).clamp(0, 2) as usize;
+            let previous = (old - ((x - left) / 8.0).round() as i32 * 2).clamp(0, 2) as usize;
             let (Some(source), Some(target)) = (sprites[fill], sprites[previous]) else {
                 continue;
             };

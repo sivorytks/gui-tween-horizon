@@ -229,7 +229,8 @@ impl Default for Settings {
             window_move_ease: Ease::OutBack,
             window_gradient_duration: 8.0,
             window_gradient_ease: Ease::InOutSine,
-            // Upstream 3.4.2 ships `enableCloseWindow = false`.
+            // `docs/VISUAL_COMPARISON.md` records that the released 3.4.2 jar ships
+            // `enableCloseWindow = false`, even though the upstream source defines `true`.
             window_close: false,
             close_move_x: 0.0,
             close_move_y: 300.0,

@@ -1,6 +1,6 @@
 id = "gui_tween"
 name = "GUI Tween"
-version = "0.1.1"
+version = "0.1.2"
 description = "Unofficial Horizon port of GUI Tween (originally by remarxk). Smooth, configurable animations for container windows, items, hotbar, HUD, chat, and boss bars. Not affiliated with or endorsed by remarxk or the Horizon team."
 authors = ["GUI Tween Horizon Port Contributors"]
 api = "0.2"
@@ -202,6 +202,7 @@ bindings = [
 id = "slot_begin"
 target = "horizon_client::game::inventory_slots::Game<'_>::draw_slot_item"
 kind = "HEAD"
+priority = 900
 cancellable = true
 helper = "src/mixins/slot_begin.rs"
 bindings = [
@@ -211,6 +212,34 @@ bindings = [
     { name = "stack", ty = "&Option<ItemStack>", value = "stack" },
     { name = "x", ty = "f32", value = "x" },
     { name = "y", ty = "f32", value = "y" },
+    { name = "drag", ty = "Option<&DragView>", value = "drag" },
+]
+
+[[native.mixin]]
+id = "carried_begin"
+target = "horizon_client::game::inventory_slots::Game<'_>::draw_carried"
+kind = "HEAD"
+helper = "src/mixins/carried_begin.rs"
+bindings = []
+
+[[native.mixin]]
+id = "carried_end"
+target = "horizon_client::game::inventory_slots::Game<'_>::draw_carried"
+kind = "RETURN"
+helper = "src/mixins/carried_end.rs"
+bindings = [
+    { name = "original", ty = "()", value = "$value" },
+]
+
+[[native.mixin]]
+id = "slot_highlight_front"
+target = "horizon_client::game::inventory_slots::Game<'_>::draw_slot_highlight"
+kind = "HEAD"
+cancellable = true
+helper = "src/mixins/slot_highlight_front.rs"
+bindings = [
+    { name = "game", ty = "&Game<'_>", value = "self" },
+    { name = "front", ty = "bool", value = "front" },
 ]
 
 [[native.mixin]]
