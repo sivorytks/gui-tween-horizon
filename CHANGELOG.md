@@ -1,4 +1,20 @@
 # Changelog
+
+## 0.1.2
+
+- New mod icon.
+- Smooth scrolling on the settings screen.
+- The window close snapshot is no longer drawn over pause, options, chat or other mods' screens.
+- Hover follows the slot instead of screen coordinates (window resize, recipe book, Creative scrolling); scales no longer multiply; the front slot highlight is hidden while hovering.
+- An item under the cursor is no longer mistaken for the carried stack.
+- The tooltip no longer fades again between filled slots; the click pulse only plays on slots; quick-craft previews scale while dragging.
+- Dropping with an empty hand shakes the slot; no spurious hotbar zoom after pause; alpha is clamped for overshooting easings.
+- Boss bar state is cleared on leaving a world, and an untitled bar no longer stops the others.
+- Hotbar and chat effects yield to Smooth Scrolling only when those options are enabled there.
+- Cooperates with Inventory Dynamics instead of animating the same stack twice.
+
+Checked in game on Windows x64, Nightly `11cd443`. Not checked: comparisons at different frame rates, Inventory Dynamics with flight or swing turned off, boss bars across world exits.
+
 ## 0.1.1
 
 - Added a package for Horizon Nightly 2026-12-06 (`11cd443`, commit `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`), the build the Horizon mod registry is pinned to.

@@ -1,6 +1,6 @@
-# GUI Tween for Horizon — Installation and Verification (`0.1.1`)
+# GUI Tween for Horizon — Installation and Verification (`0.1.2`)
 
-**GUI Tween for Horizon `0.1.1`**, an **unofficial native Rust port** of [GUI Tween](https://github.com/remarxk/GUI-Tween) (originally by **remarxk**) for Horizon.
+**GUI Tween for Horizon `0.1.2`**, an **unofficial native Rust port** of [GUI Tween](https://github.com/remarxk/GUI-Tween) (originally by **remarxk**) for Horizon.
 
 > This is a stable release; known limitations below still apply. This project is not affiliated with or endorsed by remarxk or the Horizon team.
 
@@ -14,7 +14,7 @@ Native Horizon mods are pinned to an exact Horizon build and mixin ABI. Choose t
 | --- | --- | --- |
 | 2026-11-18 | `0b14f8acfd97fa2c750e42795249dcc981178ca4` | `gui-tween-0.1.0-horizon-0b14f8a.hmod` (release `v0.1.0`) |
 | 2026-11-22 | `f1bb66f353cf67f2aa4665293fc75c8d91186fc7` | `gui-tween-0.1.0-horizon-f1bb66f.hmod` (release `v0.1.0`) |
-| 2026-12-06 | `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` | `gui-tween-0.1.1-horizon-11cd443.hmod` (release `v0.1.1`) |
+| 2026-12-06 | `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` | `gui-tween-0.1.2-horizon-11cd443.hmod` (release `v0.1.2`) |
 
 - **Mixins ABI**: `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`
 - **Minecraft version**: `26.3`
@@ -26,8 +26,8 @@ Attempting to build or load this package on a different Horizon Nightly commit w
 
 - **SHA-256 for the 2026-11-18 package**: `26D18D139DCE4B617D63B2F18607FA40CD379D68A9393FDFFBE15B7A1EED9DDD`
 - **SHA-256 for the 2026-11-22 package**: `2A0C94818AB950557A2FD23F2292AE9F9272B65236A8FC6D5FD068D8E50D612E`
-- **SHA-256 for the 2026-12-06 package** (`gui-tween-0.1.1-horizon-11cd443.hmod`): `36294A5AFB3AF704E9D020477352042780B043DC6C7B81F7E9FD4CFCA9EE04FE`
-- **Packaged icon**: `icon.png` (`256×256` lossless PNG, `6 023` bytes, SHA-256 `0B65F6CC549DF6848D8BC6BE409091C653EB8C3F35FB3EA0BA9E80829C1A2964`), validated by Horizon Launcher (`horizon-mod-package`) and rendered in both the in-game Mods list and details card.
+- **SHA-256 for the 2026-12-06 package** (`gui-tween-0.1.2-horizon-11cd443.hmod`): `53CA20B0B8442731BB6DBE170C1239FB0D3FDD19ED73922B2F542E2487E34876`
+- **Packaged icon**: `icon.png` (`256×256` lossless PNG, `4 224` bytes, SHA-256 `AF86E12D4F73D56EBDEC544ABBF6D7E06844D2BD912303A205D3DF4D0315431A`), validated by Horizon Launcher (`horizon-mod-package`) and rendered in both the in-game Mods list and details card.
 
 To verify the checksum on Windows (PowerShell):
 

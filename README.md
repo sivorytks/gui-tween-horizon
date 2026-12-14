@@ -12,7 +12,7 @@
 
 ## Target Compatibility
 
-- **Mod version**: `0.1.1`
+- **Mod version**: `0.1.2`
 - **Horizon versions**: `Nightly 2026-11-18` (`0b14f8a`) `Nightly 2026-11-22` (`f1bb66f`) and `Nightly 2026-12-06` (`11cd443`), with a separate package for each exact build.
 - **Minecraft version**: `26.3`
 - **Mod API**: `0.2` (client-side native Rust mod)
@@ -28,7 +28,7 @@
 
 ## Downloads
 
-Download the `.hmod` for your exact Horizon nightly from [GitHub Releases](https://github.com/sivorytks/gui-tween-horizon/releases). Release `0.1.1` adds the `11cd443` package; `0.1.0` has the `0b14f8a` and `f1bb66f` packages. Earlier beta and alpha releases remain available as historical milestones.
+Download the `.hmod` for your exact Horizon nightly from [GitHub Releases](https://github.com/sivorytks/gui-tween-horizon/releases). Release `0.1.2` is the current `11cd443` package; `0.1.0` has the `0b14f8a` and `f1bb66f` packages. Earlier beta and alpha releases remain available as historical milestones.
 
 See [docs/INSTALLATION.md](docs/INSTALLATION.md) for installation instructions, package checksums, known limitations, and bug-reporting guidelines.
 
